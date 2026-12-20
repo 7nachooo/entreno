@@ -2,6 +2,10 @@
 
 Entreno guarda tu rutina, tus series, tu peso, tus medidas y tus molestias **solo en tu dispositivo**. No hay cuentas, analítica, cookies ni publicidad, y la app no envía tus entrenos a ningún sitio. Las copias que exportas las guardas tú donde quieras; la copia cifrada usa AES-256 con una contraseña que no se guarda.
 
+## Vídeos de técnica
+
+Si tu perfil incluye vídeos de Google Drive, la app no contacta con Google hasta que tocas «Ver el vídeo de la técnica». Al tocarlo, el vídeo se carga desde Google Drive y se aplica la política de privacidad de Google.
+
 ## Avisos (opcional)
 
 Si activas los avisos, la app usa un servidor en Supabase (Unión Europea, París) para enviarte notificaciones con el móvil bloqueado.

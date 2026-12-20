@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Entreno</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://gnejmppajefzdhrpqled.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://gnejmppajefzdhrpqled.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src https://drive.google.com; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -334,6 +334,11 @@ ol.how li::marker{color:var(--sec);font-variant-numeric:tabular-nums}
 .row.mkr .v{font-size:.94rem;font-weight:500;white-space:normal;text-align:right;max-width:62%}
 .credit{font-size:.7rem;color:var(--ter);margin:4px 0 10px}
 .credit a{color:var(--sec)}
+
+/* Vídeo de la técnica dentro de la app */
+.vid{margin:10px 0 14px}
+.vid iframe{display:block;width:100%;aspect-ratio:9/16;max-height:62vh;border:0;border-radius:16px;background:#000}
+.vlink{display:block;text-align:center;font-size:.76rem;color:var(--sec);margin-top:8px}
 
 /* Accesibilidad: menos movimiento, menos transparencia, más contraste */
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}

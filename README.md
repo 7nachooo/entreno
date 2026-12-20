@@ -13,7 +13,7 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Repite lo de la última vez:** toca la columna Anterior y la serie se apunta con esos mismos kilos y repeticiones.
 - **Resumen al terminar:** duración, volumen, series, récords del día y comparación con la última sesión del mismo tipo.
 - **Descanso con barra:** el temporizador se vacía a la vista y suena al terminar.
-- **Cómo se hace:** cada ejercicio puede llevar sus pasos de técnica y un enlace a su vídeo (campo `howto` del perfil, solo enlaces https).
+- **Cómo se hace:** cada ejercicio puede llevar sus pasos de técnica y un enlace a su vídeo (campo `howto` del perfil, solo enlaces https). Los vídeos de Google Drive se ven dentro de la app con el reproductor de Drive y solo se cargan al tocarlos.
 - **Calentamiento y tipos de serie:** series de aproximación sugeridas que no cuentan para récords ni volumen, y series al fallo o drop set.
 - **Superseries:** alterna los ejercicios del grupo y solo descansa al terminar la ronda.
 - **Notas por ejercicio** y la nota de la última vez a la vista.

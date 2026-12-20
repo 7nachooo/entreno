@@ -47,10 +47,15 @@ function cleanHowto(o) {
   }
   return out;
 }
+// Vídeos de Google Drive: se reproducen dentro de la app con el reproductor de Drive, y solo se cargan al tocar
+const driveId = u => { const m = typeof u === 'string' && u.match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,100})\/(view|preview)(\?[^#]*)?$/); return m ? m[1] : null; };
 const howOf = name => (R && R.howto && Object.hasOwn(R.howto, name)) ? R.howto[name] : null;
 function howHtml(name) {
   const h = howOf(name); if (!h) return '';
-  return `${h.steps.length ? `<ol class="how">${h.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${h.video ? `<a class="btn wide howv" href="${esc(h.video)}" target="_blank" rel="noopener noreferrer">Ver el vídeo de la técnica</a>` : ''}`;
+  const id = driveId(h.video);
+  const vid = id ? `<div class="vid" id="vid-${esc(id)}"><button class="btn main wide" data-a="playvid" data-id="${esc(id)}">Ver el vídeo de la técnica</button><a class="vlink" href="${esc(h.video)}" target="_blank" rel="noopener noreferrer">Abrir en Google Drive</a></div>`
+    : h.video ? `<a class="btn wide howv" href="${esc(h.video)}" target="_blank" rel="noopener noreferrer">Ver el vídeo de la técnica</a>` : '';
+  return `${vid}${h.steps.length ? `<ol class="how">${h.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}`;
 }
 function cleanMk(o) {
   const out = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
@@ -983,6 +988,10 @@ document.addEventListener('click', async e => {
     case 'openex': S.ex = b.dataset.n; S.metric = 'e1'; render(); scrollTo(0, 0); slideView(1); break;
     case 'closeex': S.ex = ''; render(); slideView(-.3); break;
     case 'metric': S.metric = b.dataset.v; render(); break;
+    case 'playvid': { const id = b.dataset.id; if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) break; const box = document.getElementById('vid-' + id); if (!box) break;
+      const f = document.createElement('iframe'); f.src = 'https://drive.google.com/file/d/' + id + '/preview'; f.title = 'Vídeo de la técnica'; f.allow = 'autoplay; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'no-referrer'; f.loading = 'eager';
+      f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
+      b.replaceWith(f); break; }
     case 'zadd': S.zed = { k: null, z: { name: '', threshold: 3, skip: [], lighter: [], notes: {}, swap: {} } }; S.sheet = { kind: 'zone' }; zoneSheet(); break;
     case 'zedit': { const z = zones()[+b.dataset.k]; S.zed = { k: +b.dataset.k, z: JSON.parse(JSON.stringify(z)) }; S.sheet = { kind: 'zone' }; zoneSheet(); break; }
     case 'zth': { readZoneForm(); S.zed.z.threshold = Math.min(10, Math.max(1, S.zed.z.threshold + +b.dataset.d)); zoneSheet(); break; }
