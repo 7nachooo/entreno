@@ -209,8 +209,8 @@ const velocity = hist => { if (hist.length < 2) return 0; const a = hist[0], b =
 /* ================= barra "Ahora": siguiente serie o descanso ================= */
 let rT = 0, actx = null;
 function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .25); } catch {} }
-function startRest(sec) { S.rest = { end: Date.now() + sec * 1000, total: sec * 1000, beeped: false }; clearInterval(rT); rT = setInterval(tick, 250); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} renderDock(); }
-function stopRest() { S.rest = null; clearInterval(rT); renderDock(); }
+function startRest(sec) { S.rest = { end: Date.now() + sec * 1000, total: sec * 1000, beeped: false }; pushRest(); clearInterval(rT); rT = setInterval(tick, 250); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} renderDock(); }
+function stopRest() { if (S.rest) { S.rest = null; pushRest(); } S.rest = null; clearInterval(rT); renderDock(); }
 function tick() {
   if (!S.rest) return; const left = Math.round((S.rest.end - Date.now()) / 1000);
   if (left <= 0 && !S.rest.beeped) { S.rest.beeped = true; beep(); }
@@ -285,7 +285,9 @@ function vHoy() {
   const day = fdate(date, { weekday: 'long', day: 'numeric', month: 'long' });
   const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(day[0].toUpperCase() + day.slice(1))}${isToday ? '' : ' (no es hoy)'}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
   if (!P) return head + (isToday ? weekRow(date) : '') + vRest(date);
-  const needsCheck = ZN().some(z => !painToday(date, z)) && !(s && s.checked);
+  const needsCheck = ZN().length && ZN().some(z => !painToday(date, z)) && !(s && s.checked);
+  const hurtNow = ZN().filter(z => (painToday(date, z) || {}).v > 0).map(z => cap(z) + ' ' + painToday(date, z).v);
+  const painLine = ZN().length && !needsCheck ? `<button class="list-btn painl" data-a="painsheet">${hurtNow.length ? 'Molestias: ' + esc(hurtNow.join(', ')) + '. Cambiar' : 'Sin molestias hoy. Anotar molestia'}</button>` : '';
   const check = needsCheck ? `<section class="card pad"><p class="big" style="margin-bottom:12px">¿Alguna molestia antes de empezar?</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn main" data-a="nopain">Ninguna</button><button class="btn" data-a="painsheet">Anotar molestia</button></div></section>` : '';
   const planned = P.items.filter(x => !x.skip).reduce((a, x) => a + x.n, 0), done = P.items.reduce((a, x) => a + x.done.length, 0);
@@ -306,7 +308,7 @@ function vHoy() {
   <p class="lbl" style="margin-top:14px">Sueño, de 1 a 5</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.sueno === v ? ' on' : ''}" data-a="sens" data-k="sueno" data-v="${v}" aria-pressed="${!!(s && s.sueno === v)}">${v}</button>`).join('')}</div></section>
   <section class="card"><p class="lbl">Notas</p><textarea id="nota" data-f="nota" aria-label="Notas de la sesión" placeholder="Qué has cambiado, cómo te has sentido">${esc(s ? s.nota : '')}</textarea></section>`;
   const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px">Terminar sesión</button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
-  return head + (isToday && !done ? weekRow(date) : '') + allDone + check + (fin ? '' : prog) + cards + tail + finBtn;
+  return head + (isToday && !done ? weekRow(date) : '') + allDone + check + (fin ? '' : prog) + painLine + cards + tail + finBtn;
 }
 function vRest(date) {
   const dow = dt(date).getDay(), mob = (R.mobilityDays || []).includes(dow);
@@ -414,11 +416,13 @@ function editSheet() {
   ${isS || st.t === 'w' ? '' : `<p class="lbl" style="margin-top:6px">RIR (repeticiones en reserva)</p><div class="seg c5">${[0, 1, 2, 3, 4].map(v => `<button class="btn${st.rir === v ? ' on' : ''}" data-a="srir" data-v="${v}">${v}</button>`).join('')}</div>`}
   <div style="display:flex;gap:8px;margin-top:16px"><button class="btn main" style="flex:1" data-a="ssave">${st.id ? 'Guardar' : 'Marcar serie'}</button>${st.id ? '<button class="btn hurt" data-a="sdel">Borrar</button>' : ''}<button class="btn" data-a="sclose">Cancelar</button></div>`);
 }
+function zoneSummary(Z) { const p = []; if ((Z.skip || []).length) p.push('quita ' + Z.skip.length); if ((Z.lighter || []).length) p.push('baja peso en ' + Z.lighter.length); const sw = Object.keys(Z.swap || {}).length; if (sw) p.push('cambia ' + sw); return p.length ? p.join(', ') + (p.length === 1 && (Z.skip || []).length === 1 ? ' ejercicio.' : ' ejercicios.') : 'añade avisos de técnica.'; }
 function painSheet() {
   const vals = S.sheet.vals;
   openSheet(`<p class="big" style="margin-bottom:4px">Molestias</p><p class="sub" style="margin-bottom:8px">De 0 a 10. Con 3 o más, la sesión se adapta.</p>
-  ${ZN().map(z => `<p class="lbl" style="margin-top:14px">${esc(z[0].toUpperCase() + z.slice(1))}</p><div class="seg c6">${[0, 1, 2, 3, 5, 7].map(v => `<button class="btn${vals[z] === v ? ' on' : ''} n" data-a="pv" data-z="${esc(z)}" data-v="${v}" style="${vals[z] === v && v >= 3 ? 'background:var(--hurt);color:#FFF' : ''}">${v}</button>`).join('')}</div>`).join('')}
-  <div style="display:flex;gap:8px;margin-top:18px"><button class="btn main" style="flex:1" data-a="psave">Empezar</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
+  ${zones().map(Z => { const z = Z.name, v = vals[z] || 0, on = v >= (Z.threshold || 3);
+    return `<div class="pz"><div class="pzt"><b>${esc(cap(z))}</b><span class="n${on ? ' hurt' : ''}">${v} de 10</span></div><input type="range" min="0" max="10" step="1" value="${v}" data-f="pain" data-z="${esc(z)}" aria-label="Molestia en ${esc(z)}"><small class="${on ? 'hurt' : 'mut'}">${on ? 'La sesión se adapta: ' + esc(zoneSummary(Z)) : 'Desde ' + (Z.threshold || 3) + ' la sesión se adapta.'}</small></div>`; }).join('')}
+  <div style="display:flex;gap:8px;margin-top:18px"><button class="btn main" style="flex:1" data-a="psave">Guardar</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
 }
 const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 function platesHtml(kg) {
@@ -597,7 +601,7 @@ function drawChart() {
 const MUSC = ['pecho', 'espalda', 'hombro anterior', 'hombro lateral', 'hombro posterior', 'bíceps', 'tríceps', 'cuádriceps', 'femoral', 'glúteo', 'gemelo', 'abdomen'];
 const DAYS = [[1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo']];
 function confirmDel(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Borrar esta sesión'; } }, 3000); return false; }
-async function saveProfile(msg) { R = cleanProfile(R); await put('meta', { id: 'profile', data: R }); if (msg) toast(msg); render(); }
+async function saveProfile(msg) { R = cleanProfile(R); await put('meta', { id: 'profile', data: R }); syncPush(true); if (msg) toast(msg); render(); }
 function vRutina() {
   const ed = S.edit;
   if (ed && ed.code && R.sessions[ed.code]) {
@@ -632,6 +636,38 @@ function exSheet() {
 }
 function readExForm() { const f = $('#exform'); if (!f) return; const d = new FormData(f), e = S.edit.ex; e.n = String(d.get('n') || '').trim().slice(0, 80); e.m = String(d.get('m') || ''); e.alt = String(d.get('alt') || '').trim() || null; e.note = String(d.get('note') || '').trim(); }
 
+function avisosCard() {
+  const P = pushState(), pr = pushPrefs(), yn = (k, on) => `<div class="seg c3 sm" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="btn${on ? ' on' : ''}" data-a="pp" data-k="${k}" data-v="1">Sí</button><button class="btn${on ? '' : ' on'}" data-a="pp" data-k="${k}" data-v="0">No</button></div>`;
+  if (!P || !P.token) return `<h2 class="sec">Avisos</h2><section class="card pad"><p class="sub" style="margin:0 0 12px">Fin del descanso con el móvil bloqueado, recordatorio los días de entreno y de movilidad, y resumen el domingo.</p>
+    <button class="btn main wide" data-a="pushon">Activar avisos</button>
+    <p class="sub" style="margin:12px 0 0;font-size:.76rem">${standalone() ? '' : 'Funciona con la app abierta desde el icono de tu pantalla de inicio. '}El servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. El texto de cada aviso se escribe en tu iPhone: tus series no salen de aquí.</p></section>`;
+  const hours = Array.from({ length: 33 }, (_, k) => { const m = 6 * 60 + k * 30; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); });
+  return `<h2 class="sec">Avisos</h2><section class="card">
+    <div class="row prow"><div class="g"><b>Fin del descanso</b><small>Con la siguiente serie</small></div>${yn('rest', pr.rest)}</div>
+    <div class="row prow"><div class="g"><b>Días de entreno</b><small>Qué toca y con qué peso empiezas</small></div>${yn('train', pr.train)}</div>
+    <div class="row prow"><div class="g"><b>Días de movilidad</b></div>${yn('mob', pr.mob)}</div>
+    <label class="row prow"><div class="g"><b>Hora del recordatorio</b></div><select data-f="ptime" aria-label="Hora del recordatorio">${hours.map(h => `<option${h === pr.time ? ' selected' : ''}>${h}</option>`).join('')}</select></label>
+    <div class="row prow"><div class="g"><b>Resumen del domingo</b><small>A las 20:00</small></div>${yn('week', pr.week)}</div>
+    <button class="list-btn" data-a="pushtest">Enviar un aviso de prueba</button><button class="list-btn" style="color:var(--hurt)" data-a="pushoff">Desactivar avisos</button></section>`;
+}
+
+/* ================= molestias ================= */
+const ACTS = [['', 'Igual'], ['lighter', 'Más ligero'], ['skip', 'Quitar'], ['swap', 'Cambiar por la alternativa']];
+function routineEx() { const m = new Map(); Object.values(R.sessions).forEach(s => s.ex.forEach(e => { if (!m.has(e.n)) m.set(e.n, e); })); return [...m.values()]; }
+function zoneAct(z, e) { if ((z.skip || []).includes(e.n)) return 'skip'; if ((z.lighter || []).includes(e.n)) return 'lighter'; if (e.alt && Object.hasOwn(z.swap || {}, e.n)) return 'swap'; return ''; }
+function readZoneForm() {
+  const el = $('#zform'); if (!el) return; const f = new FormData(el), z = S.zed.z; z.name = String(f.get('name') || '').slice(0, 40); z.skip = []; z.lighter = []; z.swap = {};
+  for (const ex of routineEx()) { const a = f.get('ex:' + ex.n); if (a === 'skip') z.skip.push(ex.n); else if (a === 'lighter') z.lighter.push(ex.n); else if (a === 'swap' && ex.alt) z.swap[ex.n] = ex.alt; }
+}
+function zoneSheet() {
+  const ed = S.zed, z = ed.z, isNew = ed.k == null;
+  openSheet(`<p class="big">${isNew ? 'Nueva zona' : esc(cap(z.name))}</p><p class="sub" style="margin:2px 0 12px">Qué hacer cada día que la marques con ${z.threshold} o más.</p>
+  <form id="zform"><label class="fld"><span>Zona</span><input class="pw" name="name" maxlength="40" required placeholder="Por ejemplo, rodilla izquierda" value="${esc(z.name)}"></label>
+  <div class="mini" style="margin-bottom:12px"><span>Se adapta a partir de</span><div><button type="button" class="btn" data-a="zth" data-d="-1" aria-label="Bajar umbral">−</button><b class="n">${z.threshold} de 10</b><button type="button" class="btn" data-a="zth" data-d="1" aria-label="Subir umbral">+</button></div></div>
+  <p class="lbl">Con molestia, cada ejercicio</p><div class="card zex">${routineEx().map(e => `<label class="row"><div class="g"><b>${esc(e.n)}</b>${e.alt ? `<small>Alternativa: ${esc(e.alt)}</small>` : ''}</div><select name="ex:${esc(e.n)}" aria-label="Qué hacer con ${esc(e.n)}">${ACTS.filter(([k]) => k !== 'swap' || e.alt).map(([k, l]) => `<option value="${k}"${zoneAct(z, e) === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+  <div style="display:flex;gap:8px;margin-top:6px"><button class="btn main" style="flex:1" type="submit">${isNew ? 'Añadir zona' : 'Guardar'}</button>${isNew ? '' : '<button class="btn hurt" type="button" data-a="zdel">Quitar zona</button>'}<button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`);
+}
+
 /* ================= Cuerpo y datos ================= */
 function vCuerpo() {
   const bs = all('body').sort((a, b) => a.date < b.date ? -1 : 1), last = bs[bs.length - 1];
@@ -640,8 +676,8 @@ function vCuerpo() {
   const left = goal ? val - goal : null;
   const hist = bs.slice().reverse().slice(0, 6).map((b, i, arr) => { const prev = bs[bs.length - 2 - i], d = prev ? b.kg - prev.kg : null;
     return `<div class="row"><div class="g"><b>${esc(cap(fdate(b.date)))}</b></div>${d != null && Math.abs(d) >= .05 ? `<small class="n mut">${d > 0 ? '+' : '−'}${nf(Math.abs(d), 1)}</small>` : ''}<span class="v n">${nf(b.kg, 1)}<small> kg</small></span></div>`; }).join('');
-  const pains = ZN().map(z => { const p = lastPain(z);
-    return `<div class="row"><div class="g"><b>${esc(cap(z))}</b><small>${p ? 'Última, el ' + esc(fdate(p.date, { day: 'numeric', month: 'short' })) : 'Sin registros'}</small></div>${p ? `<span class="v n${p.v >= 3 ? ' hurt' : ''}">${p.v}<small> de 10</small></span>` : ''}</div>`; });
+  const pains = ZN().map((z, k) => { const p = lastPain(z);
+    return `<button class="row" data-a="zedit" data-k="${k}"><div class="g"><b>${esc(cap(z))}</b><small>${p ? 'Última, el ' + esc(fdate(p.date, { day: 'numeric', month: 'short' })) : 'Sin registros'}</small></div>${p ? `<span class="v n${p.v >= ((zones()[k] || {}).threshold || 3) ? ' hurt' : ''}">${p.v}<small> de 10</small></span>` : ''}</button>`; });
   const theme = (() => { try { return localStorage.getItem('theme') || 'dark'; } catch { return 'dark'; } })();
   return `<div class="hd"><div><h1>Cuerpo</h1><p class="sub">${goal ? (left > 0.05 ? 'Te faltan ' + nf(left, 1) + ' kg para llegar a ' + nf(goal, 1) + ' kg.' : 'Has llegado a tu objetivo de ' + nf(goal, 1) + ' kg.') : 'Peso, molestias y tus datos.'}</p></div></div>
   <section class="card pad"><p class="lbl" style="margin-top:0">Peso de hoy${last ? ', el último fue el ' + esc(fdate(last.date, { day: 'numeric', month: 'short' })) : ''}</p>
@@ -653,9 +689,10 @@ function vCuerpo() {
     const rows = F.map(([k, l]) => { const v = bs.filter(b => b[k] != null); if (!v.length) return ''; const a = v[0][k], z = v[v.length - 1][k], d = z - a;
       return `<div class="row"><div class="g"><b>${l}</b><small>${esc(cap(fdate(v[v.length - 1].date, { day: 'numeric', month: 'short' })))}${v.length > 1 && Math.abs(d) >= .1 ? `, ${d > 0 ? '+' : '−'}${nf(Math.abs(d), 1)} desde el ${esc(fdate(v[0].date, { day: 'numeric', month: 'short' }))}` : ''}</small></div><span class="v n">${nf(z, 1)}<small> cm</small></span></div>`; }).join('');
     return `<h2 class="sec">Medidas</h2><section class="card">${rows || '<p class="empty">Cintura, pecho, brazo y muslo. Con una vez al mes basta para ver la tendencia.</p>'}<button class="list-btn" data-a="measure">Anotar medidas de hoy</button></section>`; })()}
-  ${pains.length ? `<h2 class="sec">Molestias</h2><section class="card">${pains.join('')}</section>` : ''}
+  <h2 class="sec">Molestias</h2><section class="card">${pains.join('') || '<p class="empty">Añade las zonas que suelen darte guerra y elige qué hacer con cada ejercicio cuando molesten.</p>'}<button class="list-btn" data-a="zadd">Añadir zona</button>${pains.length ? '<button class="list-btn" data-a="painsheet">Anotar molestias de hoy</button>' : ''}</section>
   <h2 class="sec">Ajustes</h2>
   <section class="card"><button class="row" data-a="routine"><div class="g"><b>Rutina</b><small>${Object.keys(R.sessions).length} sesiones. Cambia ejercicios, series, días y superseries.</small></div></button></section>
+  ${avisosCard()}
   <section class="card"><p class="lbl">Pantalla encendida mientras entrenas</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))">${(() => { let on = true; try { on = localStorage.getItem('awake') !== '0'; } catch {} return [['1', 'Sí'], ['0', 'No']].map(([v, l]) => `<button class="btn${(on ? '1' : '0') === v ? ' on' : ''}" data-a="awake" data-v="${v}">${l}</button>`).join(''); })()}</div></section>
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
   <h2 class="sec">Tus datos</h2><section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
@@ -728,6 +765,75 @@ async function keepAwake() {
   try { if (active && !wakeL && navigator.wakeLock) { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); } else if (!active && wakeL) { await wakeL.release(); wakeL = null; } } catch { wakeL = null; }
 }
 
+/* ================= avisos ================= */
+// Servidor de avisos (Supabase). Solo recibe la dirección de avisos de este iPhone y a qué hora avisar.
+const PUSH_URL = 'https://gnejmppajefzdhrpqled.supabase.co/functions/v1/avisos';
+const PDEF = { rest: true, train: true, time: '17:00', mob: true, week: true };
+const pushState = () => (mem.meta.get('push') || {}).data || null;
+const pushPrefs = () => ({ ...PDEF, ...((pushState() || {}).prefs || {}) });
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function api(body) {
+  const r = await fetch(PUSH_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), referrerPolicy: 'no-referrer', credentials: 'omit' });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'servidor'); return d;
+}
+const b64ToU8 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+async function enablePush() {
+  if (!pushSupported()) return toast(standalone() ? 'Este iPhone no admite avisos. Actualiza iOS.' : 'Abre Entreno desde el icono de tu pantalla de inicio para activar los avisos.');
+  const perm = await Notification.requestPermission(); if (perm !== 'granted') return toast('Sin permiso: actívalo en Ajustes, Notificaciones, Entreno.');
+  try {
+    const reg = await navigator.serviceWorker.ready, { key } = await (await fetch(PUSH_URL, { credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
+    let sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe();
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
+    const { token } = await api({ op: 'subscribe', sub: sub.toJSON() });
+    await put('meta', { id: 'push', data: { token, prefs: PDEF } });
+    await syncPush(true); await api({ op: 'schedule', token, jobs: [{ kind: 'test', at: new Date(Date.now() + 5000).toISOString() }] });
+    toast('Avisos activados. En unos segundos te llega uno de prueba.'); render();
+  } catch (e) { toast('No se pudieron activar los avisos. Prueba otra vez con cobertura.'); }
+}
+async function disablePush(quiet) {
+  const P = pushState(); if (P && P.token) { try { await api({ op: 'unsubscribe', token: P.token }); } catch {} }
+  try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch {}
+  await del('meta', 'push'); if (!quiet) { toast('Avisos desactivados y borrados del servidor.'); render(); }
+}
+// Textos de los avisos: se calculan aquí y se guardan en este iPhone para que el aviso los lea.
+function nextDow(dow) { for (let k = 0; k < 8; k++) { const d = addDays(today(), k); if (dt(d).getDay() === dow) return d; } return today(); }
+async function writeNotif(restText) {
+  if (!R) return; const N = { ...(((mem.meta.get('notif') || {}).data) || {}) };
+  if (restText) N.rest = restText;
+  N.train = {};
+  for (const [dow, code] of Object.entries(R.byWeekday)) { const ses = R.sessions[code]; if (!ses) continue;
+    const P = plan(nextDow(+dow)), first = P && P.items.find(x => !x.skip), sets = ses.ex.reduce((a, e) => a + e.sets, 0);
+    N.train[dow] = { title: 'Hoy toca ' + ses.name, body: `${ses.ex.length} ejercicios, ${sets} series.${first ? ' Empiezas con ' + first.name + (first.p.kg ? ', ' + nf(first.p.kg, 2) + ' kg' : '') + '.' : ''}` }; }
+  const MB = R.mobility || [], mins = MB.reduce((a, b) => a + b.mins, 0);
+  N.mob = { title: 'Hoy toca movilidad', body: MB.length ? `${mins} minutos: ${MB.map(b => b.name.toLowerCase()).join(', ')}.` : 'Unos minutos de movilidad para llegar suelto.' };
+  const W = weekInfo(), recs = W.days.filter(d => W.trained.has(d)).reduce((a, d) => a + ((summary(d) || {}).recs || []).length, 0);
+  N.week = { title: W.count >= W.goal ? 'Semana cumplida' : 'Tu semana', body: `${W.count} de ${W.goal} entrenos${W.streak ? ', ' + W.streak + (W.streak === 1 ? ' semana' : ' semanas') + ' de racha' : ''}${recs ? ', ' + recs + (recs === 1 ? ' récord' : ' récords') : ''}. ${W.count >= W.goal ? 'Buen trabajo.' : 'La semana que viene, a por ' + W.goal + '.'}` };
+  await put('meta', { id: 'notif', data: N });
+}
+// Recordatorios de los próximos 14 días y resumen del domingo
+async function syncPush(force) {
+  const P = pushState(); if (!P || !P.token || !R) return;
+  if (!force && Date.now() - (syncPush.t || 0) < 30 * 60000) return; syncPush.t = Date.now();
+  const pr = pushPrefs(), [hh, mm] = pr.time.split(':').map(Number), jobs = [], trained = new Set(all('sets').map(x => x.date));
+  const at = (d, h, m) => { const x = dt(d); x.setHours(h, m, 0, 0); return x; };
+  for (let k = 0; k < 14; k++) { const d = addDays(today(), k), dow = dt(d).getDay(), when = at(d, hh, mm); if (when <= new Date() || trained.has(d)) continue;
+    if (pr.train && codeFor(d)) jobs.push({ kind: 'train', at: when.toISOString() });
+    else if (pr.mob && (R.mobilityDays || []).includes(dow) && !codeFor(d)) jobs.push({ kind: 'mob', at: when.toISOString() }); }
+  if (pr.week) { let sun = nextDow(0), w = at(sun, 20, 0); if (w <= new Date()) w = at(addDays(sun, 7), 20, 0); jobs.push({ kind: 'week', at: w.toISOString() }); }
+  try { await writeNotif(); await api({ op: 'schedule', token: P.token, replace: ['train', 'mob', 'week'], jobs }); } catch {}
+}
+let restT = 0;
+function pushRest() {
+  const P = pushState(); if (!P || !P.token || !pushPrefs().rest) return;
+  clearTimeout(restT); restT = setTimeout(async () => {
+    try { if (!S.rest) return api({ op: 'cancel', token: P.token, kinds: ['rest'] });
+      const D = plan(S.date), x = D && current(D), j = x ? freeSlot(x) : -1, reps = x ? (x.p.reps[j] ?? x.p.reps[x.p.reps.length - 1]) : 0;
+      await writeNotif({ title: 'Descanso terminado', body: x ? `${x.name}, serie ${j + 1} de ${x.n}${x.p.kg ? ': ' + nf(x.p.kg, 2) + ' kg × ' + reps : ''}.` : 'A por la siguiente serie.' });
+      await api({ op: 'schedule', token: P.token, replace: ['rest'], jobs: [{ kind: 'rest', at: new Date(S.rest.end).toISOString() }] }); } catch {}
+  }, 500);
+}
+
 /* ================= navegación ================= */
 let tabAnim = null, tabX = null;
 function moveTab() {
@@ -791,6 +897,7 @@ async function saveSet(st) {
     if (mates.some(m => freeSlot(m) >= 0 && m.done.length < me.done.length)) { stopRest(); toast('Superserie: ahora ' + mates.find(m => freeSlot(m) >= 0 && m.done.length < me.done.length).name); }
     else startRest(st.rest || 90); }
   if (st.t !== 'w' && prev && e1(obj.kg, obj.reps) > prev + .01) toast('Récord en ' + st.name);
+  if (all('sets').filter(x => x.date === today()).length === 1) syncPush(true); else { clearTimeout(S.wT); S.wT = setTimeout(() => writeNotif(), 1500); }
   render();
 }
 document.addEventListener('click', async e => {
@@ -817,19 +924,27 @@ document.addEventListener('click', async e => {
     case 'pv': st.vals[b.dataset.z] = +b.dataset.v; painSheet(); break;
     case 'psave': { const vals = st.vals; for (const z of ZN()) { if (vals[z] > 0) await put('pain', { id: S.date + '-' + z, date: S.date, zone: z, v: vals[z] }); else if (painToday(S.date, z)) await del('pain', S.date + '-' + z); }
       const s = ensureSession(S.date, codeFor(S.date)); s.checked = true; await put('sessions', s);
-      const hard = ZN().filter(z => vals[z] >= 3); const days = [...new Set(all('sets').map(x => x.date).concat(S.date))].filter(d => d <= S.date).sort().slice(-3); const streak = hard.filter(z => days.length === 3 && days.every(d => (painToday(d, z) || {}).v >= 3));
-      closeSheet(); if (streak.length) toast('Tercera sesión seguida con molestia en ' + streak.join(' y ') + ': que lo vea un fisio.'); else if (hard.length) toast('Sesión adaptada a la molestia.'); break; }
+      const hard = zones().filter(Z => vals[Z.name] >= (Z.threshold || 3)).map(Z => Z.name); const days = [...new Set(all('sets').map(x => x.date).concat(S.date))].filter(d => d <= S.date).sort().slice(-3); const streak = hard.filter(z => days.length === 3 && days.every(d => (painToday(d, z) || {}).v >= ((zones().find(Z => Z.name === z) || {}).threshold || 3)));
+      closeSheet(); if (streak.length) toast('Tercera sesión seguida con molestia en ' + streak.join(' y ') + ': que lo vea un fisio.'); else if (hard.length) toast('Sesión recalculada por la molestia en ' + hard.join(' y ') + '.'); else toast('Molestias guardadas.'); break; }
     case 'pick': S.sheet = { kind: 'pick' }; pickSheet(); break;
     case 'setcode': { const s = ensureSession(S.date, null); s.code = b.dataset.c || null; s.alt = {}; S.open = S.focus = null; await put('sessions', s); closeSheet(); break; }
     case 'setdate': S.date = b.dataset.d; S.open = S.focus = null; closeSheet(); break;
     case 'cinta': { const s = ensureSession(S.date, codeFor(S.date)); s.cinta = +b.dataset.v; s.cintaSet = true; await put('sessions', s); render(); break; }
     case 'sens': { const s = ensureSession(S.date, codeFor(S.date)); s[b.dataset.k] = s[b.dataset.k] === +b.dataset.v ? null : +b.dataset.v; await put('sessions', s); render(); break; }
-    case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); } break;
-    case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.total = Math.max(S.rest.total, S.rest.end - Date.now()); S.rest.beeped = false; renderDock(); } break;
+    case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); pushRest(); } break;
+    case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.total = Math.max(S.rest.total, S.rest.end - Date.now()); pushRest(); S.rest.beeped = false; renderDock(); } break;
     case 'rest-x': stopRest(); break;
     case 'openex': S.ex = b.dataset.n; S.metric = 'e1'; render(); scrollTo(0, 0); slideView(1); break;
     case 'closeex': S.ex = ''; render(); slideView(-.3); break;
     case 'metric': S.metric = b.dataset.v; render(); break;
+    case 'zadd': S.zed = { k: null, z: { name: '', threshold: 3, skip: [], lighter: [], notes: {}, swap: {} } }; S.sheet = { kind: 'zone' }; zoneSheet(); break;
+    case 'zedit': { const z = zones()[+b.dataset.k]; S.zed = { k: +b.dataset.k, z: JSON.parse(JSON.stringify(z)) }; S.sheet = { kind: 'zone' }; zoneSheet(); break; }
+    case 'zth': { readZoneForm(); S.zed.z.threshold = Math.min(10, Math.max(1, S.zed.z.threshold + +b.dataset.d)); zoneSheet(); break; }
+    case 'zdel': R.zones.splice(S.zed.k, 1); S.zed = null; dismissSheet(); await saveProfile('Zona quitada. Su historial se conserva.'); break;
+    case 'pushon': b.disabled = true; b.textContent = 'Activando…'; await enablePush(); break;
+    case 'pushoff': await disablePush(); break;
+    case 'pushtest': { const P = pushState(); if (P && P.token) { try { await api({ op: 'schedule', token: P.token, jobs: [{ kind: 'test', at: new Date(Date.now() + 5000).toISOString() }] }); toast('Aviso de prueba en camino. Bloquea el móvil para verlo.'); } catch { toast('Sin conexión con el servidor de avisos.'); } } break; }
+    case 'pp': { const P = pushState(); if (!P) break; P.prefs = { ...pushPrefs(), [b.dataset.k]: b.dataset.v === '1' }; await put('meta', { id: 'push', data: P }); if (b.dataset.k === 'rest' && b.dataset.v === '0') { try { await api({ op: 'cancel', token: P.token, kinds: ['rest'] }); } catch {} } await syncPush(true); render(); break; }
     case 'routine': S.edit = { code: null }; render(); scrollTo(0, 0); slideView(1); break;
     case 'edclose': S.edit = null; render(); slideView(-.3); break;
     case 'edback': S.edit = { code: null }; render(); slideView(-.3); break;
@@ -874,7 +989,7 @@ document.addEventListener('click', async e => {
     case 'expjson': share('entreno-' + today() + '.json', JSON.stringify(backup()), 'application/json'); break;
     case 'expenc': S.sheet = { kind: 'pass', mode: 'export' }; passSheet(); break;
     case 'wipe': S.sheet = { kind: 'wipe' }; wipeSheet(); break;
-    case 'wipeok': { try { idb && idb.close(); } catch {} await new Promise(r => { const q = indexedDB.deleteDatabase('entreno'); q.onsuccess = q.onerror = q.onblocked = r; });
+    case 'wipeok': { await disablePush(true); try { idb && idb.close(); } catch {} await new Promise(r => { const q = indexedDB.deleteDatabase('entreno'); q.onsuccess = q.onerror = q.onblocked = r; });
       try { localStorage.clear(); } catch {} try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
       location.reload(); break; }
     case 'template': try { const t = cleanProfile(await (await fetch('routine.example.json')).json()); const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); t.cycleStart = ymd(d); R = t; await put('meta', { id: 'profile', data: R }); render(); } catch { toast('No se pudo cargar la plantilla.'); } break;
@@ -883,10 +998,13 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   const f = e.target.dataset && e.target.dataset.f; if (!f || !R) return;
+  if (f === 'ptime') { const P = pushState(); if (P) { P.prefs = { ...pushPrefs(), time: e.target.value }; await put('meta', { id: 'push', data: P }); await syncPush(true); toast('Recordatorio a las ' + e.target.value + '.'); } return; }
   if (f === 'dayses') { const d = e.target.dataset.d, v = e.target.value; if (v && Object.hasOwn(R.sessions, v)) R.byWeekday[d] = v; else delete R.byWeekday[d]; await saveProfile(); }
   if ((f === 'sesname' || f === 'sesfull') && S.edit && R.sessions[S.edit.code]) { const v = e.target.value.trim(); if (f === 'sesname' && v) R.sessions[S.edit.code].name = v.slice(0, 40); if (f === 'sesfull') R.sessions[S.edit.code].full = v.slice(0, 80); await saveProfile(); }
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset.f === 'pain' && S.sheet && S.sheet.kind === 'pain') { S.sheet.vals[e.target.dataset.z] = +e.target.value; const c = e.target.closest('.pz'), Z = zones().find(z => z.name === e.target.dataset.z), v = +e.target.value, on = v >= ((Z || {}).threshold || 3);
+    c.querySelector('.pzt span').textContent = v + ' de 10'; c.querySelector('.pzt span').className = 'n' + (on ? ' hurt' : ''); const sm = c.querySelector('small'); sm.className = on ? 'hurt' : 'mut'; sm.textContent = on ? 'La sesión se adapta: ' + zoneSummary(Z) : 'Desde ' + ((Z || {}).threshold || 3) + ' la sesión se adapta.'; return; }
   if (e.target.dataset.f === 'exnota') { const s = ensureSession(S.date, codeFor(S.date)); s.notes = { ...(s.notes || {}) }; const v = e.target.value.slice(0, 200); if (v.trim()) s.notes[e.target.dataset.n] = v; else delete s.notes[e.target.dataset.n]; clearTimeout(S.nT2); S.nT2 = setTimeout(() => put('sessions', s), 500); return; }
   if (e.target.dataset.f === 'nota') { const s = ensureSession(S.date, codeFor(S.date)); s.nota = e.target.value; clearTimeout(S.nT); S.nT = setTimeout(() => put('sessions', s), 600); }
 });
@@ -898,6 +1016,14 @@ document.addEventListener('change', async e => {
   try { await importText(await f.text()); } catch (err) { toast(err && err.message && err.message.startsWith('Archivo') ? err.message : 'Ese archivo no es una copia válida.'); }
 });
 document.addEventListener('submit', async e => {
+  if (e.target.id === 'zform') { e.preventDefault(); const f = new FormData(e.target), z = S.zed.z, name = String(f.get('name') || '').trim().toLowerCase().slice(0, 40); if (!name) return;
+    if (zones().some((x, k) => x.name === name && k !== S.zed.k)) return toast('Ya tienes esa zona.');
+    const old = z.name; z.name = name; z.skip = []; z.lighter = []; const keep = {}; z.notes = z.notes || {};
+    for (const ex of routineEx()) { const a = f.get('ex:' + ex.n); if (a === 'skip') z.skip.push(ex.n); else if (a === 'lighter') z.lighter.push(ex.n); else if (a === 'swap' && ex.alt) keep[ex.n] = ex.alt; }
+    z.swap = keep; R.zones = R.zones || [];
+    if (S.zed.k == null) R.zones.push(z); else R.zones[S.zed.k] = z;
+    if (old && old !== name) for (const p of all('pain').filter(p => p.zone === old)) { await del('pain', p.id); await put('pain', { ...p, id: p.date + '-' + name, zone: name }); }
+    S.zed = null; dismissSheet(); await saveProfile('Molestias guardadas. La sesión se ha recalculado.'); return; }
   if (e.target.id === 'exform') { e.preventDefault(); readExForm(); const ex = S.edit.ex; if (!ex.n) return; const L = R.sessions[S.edit.code].ex;
     if (S.edit.i == null) L.push(ex); else L[S.edit.i] = ex; dismissSheet();
     try { await saveProfile(S.edit.i == null ? 'Ejercicio añadido.' : 'Guardado.'); } catch (err) { toast(err.message || 'No se pudo guardar.'); } return; }
@@ -916,7 +1042,7 @@ document.addEventListener('submit', async e => {
   }
 });
 let wasW = innerWidth; new ResizeObserver(() => { if (innerWidth !== wasW) { wasW = innerWidth; drawChart(); tabX = null; moveTab(); } }).observe(document.body);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.date !== today() && !S.sheet) S.date = today(); tick(); refresh(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncPush(); if (S.date !== today() && !S.sheet) S.date = today(); tick(); refresh(); } });
 
 /* ================= arranque ================= */
 (async () => {
@@ -926,6 +1052,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { if
   try { const p = (mem.meta.get('profile') || {}).data; R = p ? cleanProfile(p) : null; } catch { R = null; }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  render();
+  render(); syncPush();
 })();
 }

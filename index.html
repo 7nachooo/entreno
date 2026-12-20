@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Entreno</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://gnejmppajefzdhrpqled.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -300,6 +300,21 @@ ol.how li::marker{color:var(--sec);font-variant-numeric:tabular-nums}
 .mini .btn{min-height:40px;padding:0;border-radius:999px;font-size:1.2rem}
 .mini b{text-align:center;font-size:1.06rem;font-weight:600}
 .btn[disabled]{opacity:.35}
+
+/* Avisos y molestias */
+.prow{flex-wrap:nowrap}
+.prow .seg{margin:0;flex:none;width:8.5rem}
+.prow select{background:var(--fill);border:0;border-radius:10px;padding:8px 10px;font-size:.94rem;color:var(--acc)}
+.list-btn.painl{font-size:.88rem;margin:-8px 4px 12px;padding:6px 0;min-height:36px;width:auto}
+.pz{padding:10px 0;border-top:.5px solid var(--sep)}
+.pz:first-of-type{border-top:0}
+.pzt{display:flex;justify-content:space-between;align-items:baseline}
+.pzt b{font-weight:600}
+.pz input[type=range]{width:100%;margin:10px 0 4px;accent-color:var(--klein)}
+.pz small{display:block;font-size:.76rem}
+.zex{padding:0 12px;max-height:42vh;overflow:auto;background:var(--fill)}
+.zex select{flex:none;max-width:46%;background:var(--card);border:0;border-radius:9px;padding:7px 8px;font-size:.82rem;color:var(--acc)}
+.zex .row b{font-size:.94rem}
 
 /* Accesibilidad: menos movimiento, menos transparencia, más contraste */
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}

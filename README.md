@@ -22,6 +22,8 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Editor de rutina:** sesiones, ejercicios, series, rangos, descansos, días y objetivo semanal desde la app.
 - **Medidas corporales,** cualquier día del calendario, **totales** y **compartir el resumen**.
 - **Pantalla encendida** mientras entrenas.
+- **Molestias a tu medida:** añade o quita zonas, elige qué hacer con cada ejercicio (igual, más ligero, quitar o cambiar por su alternativa) y a partir de qué nivel. Puedes cambiar el valor en cualquier momento de la sesión y todo se recalcula.
+- **Avisos:** fin del descanso con el móvil bloqueado, recordatorio los días de entreno y de movilidad, y resumen del domingo.
 - **Días de movilidad:** bloques que vas marcando en los días sin pesas.
 - **Constancia:** mapa de las últimas 18 semanas en Progreso e historial de sesiones en Semana.
 - **Rutina fija o por ciclos:** con `"cycle": false` en el perfil se usan siempre tus series; sin él, un ciclo de 4 semanas con descarga.
@@ -53,7 +55,7 @@ Modelo de amenazas resumido: la app no tiene backend, así que los riesgos está
 | --- | --- |
 | Inyección de código (XSS) | Content Security Policy estricta: solo scripts propios (`script-src 'self'`), sin `eval`, sin scripts en línea, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`. Todo texto que viene de datos se escapa antes de mostrarse. |
 | Archivos importados maliciosos | Se tratan como entrada no confiable: límite de 5 MB y reconstrucción campo a campo con listas blancas de tipos, longitudes y rangos. Las claves desconocidas, como `__proto__` o `constructor`, se descartan (sin contaminación de prototipos). Las búsquedas en mapas usan `Object.hasOwn`. |
-| Fuga de datos a terceros | Sin dependencias, CDN ni APIs externas. Usa la fuente del sistema (SF Pro), sin descargas externas. `Referrer-Policy: no-referrer`. |
+| Fuga de datos a terceros | Sin dependencias ni CDN. Solo se conecta al servidor de avisos si los activas, y sin datos de entreno. Usa la fuente del sistema (SF Pro), sin descargas externas. `Referrer-Policy: no-referrer`. |
 | Copias de seguridad robadas | Cifrado AES-256-GCM con autenticación, también de la cabecera. La clave se deriva con PBKDF2-HMAC-SHA256 y 600.000 iteraciones (recomendación de OWASP), con sal de 16 bytes e IV de 12 bytes aleatorios por copia. La contraseña, de 12 caracteres como mínimo, no se guarda en ningún sitio. |
 | Inyección de fórmulas en CSV | Las celdas de texto que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo (OWASP CSV Injection). |
 | Clickjacking | La app se sale de cualquier iframe. GitHub Pages no permite la cabecera `frame-ancestors`. |
@@ -86,3 +88,15 @@ El archivo que se importa es un JSON con `profile` (rutina y configuración) y l
 ## Licencia
 
 MIT. Mira [LICENSE](LICENSE).
+
+## Avisos y privacidad
+
+Los avisos necesitan un servidor, porque con el iPhone bloqueado la app está dormida. Está en `supabase/` y hace lo mínimo:
+
+- Guarda la dirección de avisos de cada iPhone y a qué hora avisar. Nada más: ni series, ni pesos, ni rutina.
+- Cada aviso lleva solo su tipo (descanso, entreno, movilidad, resumen). El texto lo escribe tu iPhone al recibirlo, con sus datos locales.
+- El dispositivo se identifica con un token aleatorio que el servidor guarda solo como hash. Las tablas no tienen acceso público y la clave de firma se genera dentro del servidor y no sale de él.
+- Solo acepta direcciones de los servicios de avisos de Apple, Google, Mozilla y Microsoft. Se borran solas si el iPhone se da de baja o pasan 90 días sin uso.
+- Desactivar los avisos o borrar tus datos lo borra también del servidor.
+
+Si publicas tu propia copia, crea tu proyecto de Supabase con `supabase/migrations/001_avisos.sql`, despliega `supabase/functions/avisos` sin verificación JWT y cambia `PUSH_URL` en `app.js` y `connect-src` en `index.html`.
