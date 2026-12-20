@@ -1,0 +1,69 @@
+# Entreno
+
+Registro de gimnasio para iPhone que se instala desde Safari y funciona sin conexión. Es código abierto (licencia MIT) y **no tiene servidor**: los datos de cada persona se quedan en su propio dispositivo.
+
+- **Hoy:** la sesión del día con el peso propuesto a partir de tu última sesión (doble progresión). Marcas cada serie con un toque y arranca el descanso.
+- **Semana:** el ciclo de 4 semanas con descarga, los días hechos y las series efectivas por músculo.
+- **Progreso:** 1RM estimado (Epley) por ejercicio, récords y ejercicios estancados.
+- **Cuerpo:** peso corporal, historial de molestias y gestión de tus datos.
+
+## Privacidad
+
+| Qué | Dónde está |
+| --- | --- |
+| Tu rutina, series, peso y molestias | Solo en tu dispositivo (IndexedDB del navegador) |
+| Cuentas, servidor, analítica, cookies, publicidad | No hay |
+| Peticiones a terceros (fuentes, CDN, APIs) | Ninguna: todo se sirve desde este repositorio |
+| Copias de seguridad | Solo las que exportes tú; por defecto, cifradas |
+
+El peso y las molestias son datos de salud, una categoría especial según el art. 9 del RGPD. Por eso la app aplica privacidad desde el diseño (art. 25): no los recoge nadie más que tú, y puedes borrarlos todos desde **Cuerpo > Borrar todos mis datos**.
+
+Este repositorio no contiene datos de ninguna persona. No subas aquí tus exportaciones: `.gitignore` ya las excluye.
+
+## Instalación
+
+1. Abre la dirección de la app en **Safari** en el iPhone (con GitHub Pages: `https://<usuario>.github.io/<repositorio>/`).
+2. Toca Compartir > **Añadir a pantalla de inicio**.
+3. La primera vez elige **Importar mi archivo** (tu perfil y tus datos) o **Empezar con la plantilla PPL de 5 días**.
+
+## Seguridad
+
+Modelo de amenazas resumido: la app no tiene backend, así que los riesgos están en el navegador (XSS), en los archivos que se importan, en las copias exportadas y en el propio repositorio.
+
+| Riesgo | Medida |
+| --- | --- |
+| Inyección de código (XSS) | Content Security Policy estricta: solo scripts propios (`script-src 'self'`), sin `eval`, sin scripts en línea, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`. Todo texto que viene de datos se escapa antes de mostrarse. |
+| Archivos importados maliciosos | Se tratan como entrada no confiable: límite de 5 MB y reconstrucción campo a campo con listas blancas de tipos, longitudes y rangos. Las claves desconocidas, como `__proto__` o `constructor`, se descartan (sin contaminación de prototipos). Las búsquedas en mapas usan `Object.hasOwn`. |
+| Fuga de datos a terceros | Sin dependencias, CDN ni APIs externas. Fuente Manrope alojada aquí. `Referrer-Policy: no-referrer`. |
+| Copias de seguridad robadas | Cifrado AES-256-GCM con autenticación, también de la cabecera. La clave se deriva con PBKDF2-HMAC-SHA256 y 600.000 iteraciones (recomendación de OWASP), con sal de 16 bytes e IV de 12 bytes aleatorios por copia. La contraseña, de 12 caracteres como mínimo, no se guarda en ningún sitio. |
+| Inyección de fórmulas en CSV | Las celdas de texto que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo (OWASP CSV Injection). |
+| Clickjacking | La app se sale de cualquier iframe. GitHub Pages no permite la cabecera `frame-ancestors`. |
+| Caché del service worker | Solo guarda peticiones GET del mismo origen. Las versiones se cambian para invalidar la caché. |
+| Cadena de suministro | Cero dependencias de terceros: no hay `npm install` ni código remoto. |
+| Pérdida de datos | `navigator.storage.persist()` y aviso para exportar copias. iOS puede borrar datos de webs que no se usan en semanas. |
+
+Limitaciones conocidas:
+
+- `style-src` permite estilos en línea, porque la interfaz los usa para anchos de barras. No hay CSS controlado por el usuario.
+- GitHub Pages no permite cabeceras HTTP propias, así que la CSP va en una etiqueta `<meta>`.
+- Quien tenga tu iPhone desbloqueado puede ver tus datos: la protección es el bloqueo del propio dispositivo.
+
+Para informar de una vulnerabilidad, lee [SECURITY.md](SECURITY.md).
+
+## Formato del perfil
+
+El archivo que se importa es un JSON con `profile` (rutina y configuración) y los datos (`sessions`, `sets`, `pain`, `body`). Mira `routine.example.json` para la rutina. Campos opcionales del perfil:
+
+- `goalKg`: peso objetivo.
+- `mobilityDays`: días de movilidad (0 = domingo).
+- `zones`: zonas de molestia, cada una con `name`, `threshold` (por defecto 3), `skip` (ejercicios que se quitan), `lighter` (ejercicios a los que se baja peso), `notes` (nota por ejercicio) y `swap` (cambio de ejercicio).
+
+## Archivos
+
+- `index.html`, `app.js`: la app.
+- `routine.example.json`: plantilla PPL de 5 días, sin datos personales.
+- `sw.js`, `manifest.webmanifest`, iconos y `fonts/`: instalación y uso sin red.
+
+## Licencia
+
+MIT. Mira [LICENSE](LICENSE).

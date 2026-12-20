@@ -1,0 +1,7 @@
+# Datos personales: nunca al repositorio
+seed.json
+entreno-*.json
+entreno-cifrado-*.json
+Mis datos*.json
+*.csv
+.DS_Store
