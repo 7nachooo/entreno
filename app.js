@@ -419,7 +419,7 @@ function editSheet() {
 function zoneSummary(Z) { const p = []; if ((Z.skip || []).length) p.push('quita ' + Z.skip.length); if ((Z.lighter || []).length) p.push('baja peso en ' + Z.lighter.length); const sw = Object.keys(Z.swap || {}).length; if (sw) p.push('cambia ' + sw); return p.length ? p.join(', ') + (p.length === 1 && (Z.skip || []).length === 1 ? ' ejercicio.' : ' ejercicios.') : 'añade avisos de técnica.'; }
 function painSheet() {
   const vals = S.sheet.vals;
-  openSheet(`<p class="big" style="margin-bottom:4px">Molestias</p><p class="sub" style="margin-bottom:8px">De 0 a 10. Con 3 o más, la sesión se adapta.</p>
+  openSheet(`<p class="big" style="margin-bottom:4px">Molestias</p><p class="sub" style="margin-bottom:8px">De 0 a 10. Mueve cada zona y la sesión se recalcula al guardar.</p>
   ${zones().map(Z => { const z = Z.name, v = vals[z] || 0, on = v >= (Z.threshold || 3);
     return `<div class="pz"><div class="pzt"><b>${esc(cap(z))}</b><span class="n${on ? ' hurt' : ''}">${v} de 10</span></div><input type="range" min="0" max="10" step="1" value="${v}" data-f="pain" data-z="${esc(z)}" aria-label="Molestia en ${esc(z)}"><small class="${on ? 'hurt' : 'mut'}">${on ? 'La sesión se adapta: ' + esc(zoneSummary(Z)) : 'Desde ' + (Z.threshold || 3) + ' la sesión se adapta.'}</small></div>`; }).join('')}
   <div style="display:flex;gap:8px;margin-top:18px"><button class="btn main" style="flex:1" data-a="psave">Guardar</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
