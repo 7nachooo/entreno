@@ -14,6 +14,14 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Resumen al terminar:** duración, volumen, series, récords del día y comparación con la última sesión del mismo tipo.
 - **Descanso con barra:** el temporizador se vacía a la vista y suena al terminar.
 - **Cómo se hace:** cada ejercicio puede llevar sus pasos de técnica y un enlace a su vídeo (campo `howto` del perfil, solo enlaces https).
+- **Calentamiento y tipos de serie:** series de aproximación sugeridas que no cuentan para récords ni volumen, y series al fallo o drop set.
+- **Superseries:** alterna los ejercicios del grupo y solo descansa al terminar la ronda.
+- **Notas por ejercicio** y la nota de la última vez a la vista.
+- **Cambiar un ejercicio** por otro solo para hoy si la máquina está ocupada.
+- **Calculadora de discos** por lado y **pesos estimados** para cada rango según tu 1RM.
+- **Editor de rutina:** sesiones, ejercicios, series, rangos, descansos, días y objetivo semanal desde la app.
+- **Medidas corporales,** cualquier día del calendario, **totales** y **compartir el resumen**.
+- **Pantalla encendida** mientras entrenas.
 - **Días de movilidad:** bloques que vas marcando en los días sin pesas.
 - **Constancia:** mapa de las últimas 18 semanas en Progreso e historial de sesiones en Semana.
 - **Rutina fija o por ciclos:** con `"cycle": false` en el perfil se usan siempre tus series; sin él, un ciclo de 4 semanas con descarga.

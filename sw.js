@@ -1,5 +1,5 @@
 // Guarda la app completa para que abra sin cobertura en el gimnasio.
-const CACHE = 'entreno-v8';
+const CACHE = 'entreno-v9';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest', './routine.example.json',
   './apple-touch-icon.png', './icon-192.png', './icon-512.png'
