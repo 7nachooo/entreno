@@ -186,6 +186,8 @@ button.row::after{content:"";flex:none;width:7px;height:7px;border:solid var(--t
 .btn.pick small{display:block;font-weight:400;font-size:.76rem;color:var(--sec)}
 .btn.pick.on small{color:rgba(255,255,255,.75)}
 .btn.danger{color:var(--hurt);background:var(--card)}
+.sub a{color:var(--acc)}
+a.list-btn{text-decoration:none}
 .list-btn{display:block;width:100%;text-align:left;min-height:48px;padding:13px 0;color:var(--acc);position:relative}
 .list-btn+.list-btn::before{content:"";position:absolute;top:0;left:0;right:-16px;height:.5px;background:var(--sep)}
 
@@ -201,6 +203,7 @@ button.row::after{content:"";flex:none;width:7px;height:7px;border:solid var(--t
 .sets{margin:14px -6px 0}
 .sets .sh,.sets .sr{display:grid;grid-template-columns:2.1rem minmax(0,1fr) 4.3rem 3.5rem 2.9rem;align-items:center;gap:6px;padding:0 6px}
 .sets .sh{font-size:.7rem;font-weight:600;color:var(--sec);padding-bottom:6px}
+.sets .sh span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sets .sh span:nth-child(n+3){text-align:center}
 .sets .sr{min-height:50px;border-radius:12px;font-variant-numeric:tabular-nums;transition:background-color .25s ease}
 .sets .sr.done{background:color-mix(in srgb,var(--done) 16%,transparent)}
@@ -315,6 +318,12 @@ ol.how li::marker{color:var(--sec);font-variant-numeric:tabular-nums}
 .zex{padding:0 12px;max-height:42vh;overflow:auto;background:var(--fill)}
 .zex select{flex:none;max-width:46%;background:var(--card);border:0;border-radius:9px;padding:7px 8px;font-size:.82rem;color:var(--acc)}
 .zex .row b{font-size:.94rem}
+
+/* Aviso con acción (deshacer, cargar versión), recordatorio de copia, texto solo para lectores */
+#toast .tact{color:var(--acc);font-weight:600;margin-left:10px;min-height:32px}
+#toast:has(.tact){display:flex;align-items:center;gap:4px}
+.nag{box-shadow:inset 0 0 0 1.5px var(--rec)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* Accesibilidad: menos movimiento, menos transparencia, más contraste */
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}

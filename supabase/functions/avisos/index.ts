@@ -52,7 +52,8 @@ Deno.serve(async req => {
       const { data: subs } = ids.length ? await db.from('push_subs').select('id, endpoint, p256dh, auth').in('id', ids) : { data: [] };
       const byId = new Map((subs || []).map((x: any) => [x.id, x]));
       await Promise.all((jobs || []).map(async (j: any) => { const wait = Date.parse(j.send_at) - Date.now(); if (wait > 0) await sleep(wait); await deliver(j.kind, byId.get(j.sub_id), V); }));
-      await db.from('push_subs').delete().lt('last_seen', new Date(Date.now() - 90 * 864e5).toISOString());
+      await db.from('push_subs').delete().lt('last_seen', new Date(Date.now() - 60 * 864e5).toISOString());
+      await db.from('push_rate').delete().lt('at', new Date(Date.now() - 864e5).toISOString());
       return json(req, { sent: (jobs || []).length });
     }
 
@@ -60,6 +61,11 @@ Deno.serve(async req => {
       const s = b.sub || {}, keys = s.keys || {};
       let host = ''; try { const u = new URL(s.endpoint); if (u.protocol !== 'https:') throw 0; host = u.hostname; } catch { return json(req, { error: 'suscripción' }, 400); }
       if (!PUSH_HOSTS.test(host) || String(s.endpoint).length > 1000 || !isB64u(keys.p256dh, 80, 100) || !isB64u(keys.auth, 16, 30)) return json(req, { error: 'suscripción' }, 400);
+      // Límite: 5 altas por hora y por IP. Solo se guarda el hash de la IP con una sal propia del servidor.
+      const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'desconocida', ipHash = await sha((await cfg('cron')) + '|' + ip);
+      const { count: recent } = await db.from('push_rate').select('at', { count: 'exact', head: true }).eq('ip_hash', ipHash).gt('at', new Date(Date.now() - 3600e3).toISOString());
+      if ((recent || 0) >= 5) return json(req, { error: 'demasiados intentos' }, 429);
+      await db.from('push_rate').insert({ ip_hash: ipHash });
       const { count } = await db.from('push_subs').select('id', { count: 'exact', head: true }); if ((count || 0) >= MAX_SUBS) return json(req, { error: 'lleno' }, 503);
       const bytes = crypto.getRandomValues(new Uint8Array(32)), token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       await db.from('push_subs').delete().eq('endpoint', s.endpoint);

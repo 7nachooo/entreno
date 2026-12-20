@@ -1,0 +1,24 @@
+# Privacidad
+
+Entreno guarda tu rutina, tus series, tu peso, tus medidas y tus molestias **solo en tu dispositivo**. No hay cuentas, analítica, cookies ni publicidad, y la app no envía tus entrenos a ningún sitio. Las copias que exportas las guardas tú donde quieras; la copia cifrada usa AES-256 con una contraseña que no se guarda.
+
+## Avisos (opcional)
+
+Si activas los avisos, la app usa un servidor en Supabase (Unión Europea, París) para enviarte notificaciones con el móvil bloqueado.
+
+| Qué se guarda | Para qué | Cuánto tiempo |
+|---|---|---|
+| Dirección de avisos de tu navegador y sus claves públicas de cifrado | Poder enviarte avisos | Hasta que desactives los avisos o pasen 60 días sin abrir la app |
+| Hash de un token aleatorio de tu dispositivo | Que solo tu dispositivo pueda cambiar sus avisos | Igual que la anterior |
+| Hora y tipo de cada aviso pendiente (descanso, entreno, movilidad, resumen) | Enviarlo a su hora | Se borra al enviarse |
+| Hash de tu IP, con una sal del servidor | Limitar a 5 altas por hora para evitar abusos | 24 horas |
+
+**No se guardan** tus ejercicios, pesos, repeticiones, rutina, molestias ni medidas. El aviso viaja solo con su tipo y tu iPhone escribe el texto con sus datos locales al recibirlo.
+
+Supabase, como proveedor, puede registrar de forma técnica la IP y la hora de cada petición a la función durante un tiempo limitado según su propia política.
+
+- **Base legal:** tu consentimiento al pulsar «Activar avisos» (RGPD, art. 6.1.a).
+- **Retirarlo:** «Desactivar avisos» o «Borrar mis datos» elimina tu suscripción y tus avisos pendientes del servidor al momento.
+- **Responsable:** quien publica esta copia de la app. En la versión de 7nachooo, contacto a través del [informe privado de vulnerabilidades o issues del repositorio](https://github.com/7nachooo/entreno/security).
+
+Si publicas tu propia copia con tu propio servidor de avisos, pasas a ser tú el responsable de esos datos.

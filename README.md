@@ -1,6 +1,6 @@
 # Entreno
 
-Registro de gimnasio para iPhone que se instala desde Safari y funciona sin conexión. Es código abierto (licencia MIT) y **no tiene servidor**: los datos de cada persona se quedan en su propio dispositivo.
+Registro de gimnasio para iPhone que se instala desde Safari y funciona sin conexión. Es código abierto (licencia MIT) y tus entrenos se quedan en tu dispositivo: no hay cuentas, analítica ni copia en la nube. El único servidor es el de los avisos, que es opcional y no recibe datos de entreno (ver [PRIVACIDAD.md](PRIVACIDAD.md)).
 
 - **Hoy:** la sesión del día con el peso propuesto a partir de tu última sesión (doble progresión). La barra inferior muestra la siguiente serie: un toque en Hecha la registra y arranca el descanso, sin desplazarte. Solo el ejercicio en curso se ve completo; los demás se pliegan.
 - **Semana:** el ciclo de 4 semanas con descarga, los días hechos y las series efectivas por músculo.
@@ -33,7 +33,8 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 | Qué | Dónde está |
 | --- | --- |
 | Tu rutina, series, peso y molestias | Solo en tu dispositivo (IndexedDB del navegador) |
-| Cuentas, servidor, analítica, cookies, publicidad | No hay |
+| Cuentas, analítica, cookies, publicidad | No hay |
+| Servidor | Solo para los avisos, si los activas: dirección de avisos del iPhone y horas. Nada de entrenos |
 | Peticiones a terceros (fuentes, CDN, APIs) | Ninguna: todo se sirve desde este repositorio |
 | Copias de seguridad | Solo las que exportes tú; por defecto, cifradas |
 
@@ -49,7 +50,7 @@ Este repositorio no contiene datos de ninguna persona. No subas aquí tus export
 
 ## Seguridad
 
-Modelo de amenazas resumido: la app no tiene backend, así que los riesgos están en el navegador (XSS), en los archivos que se importan, en las copias exportadas y en el propio repositorio.
+Modelo de amenazas resumido: los datos de entreno no tienen backend, así que los riesgos están en el navegador (XSS), en los archivos que se importan, en las copias exportadas y en el propio repositorio.
 
 | Riesgo | Medida |
 | --- | --- |

@@ -33,3 +33,9 @@ select cron.schedule('avisos-tick', '10 seconds', $$
     headers := jsonb_build_object('content-type', 'application/json', 'x-cron', (select value from public.push_config where key = 'cron')), timeout_milliseconds := 30000)
   where exists (select 1 from public.push_jobs where send_at <= now() + interval '10 seconds');
 $$);
+
+-- Límite de altas por IP: solo el hash de la IP, borrado a las 24 h
+create table public.push_rate (ip_hash text not null, at timestamptz not null default now());
+create index push_rate_ip on public.push_rate (ip_hash, at);
+alter table public.push_rate enable row level security;
+revoke all on public.push_rate from anon, authenticated;

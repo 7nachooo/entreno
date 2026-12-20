@@ -1,0 +1,73 @@
+"""Pruebas de extremo a extremo de Entreno con la plantilla pública (sin datos personales).
+Uso: pip install playwright && playwright install chromium && python tests/test_app.py"""
+import json, os, subprocess, sys, time
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 8799
+fallos = []
+def ok(cond, msg):
+    print(("OK    " if cond else "FALLO ") + msg)
+    if not cond: fallos.append(msg)
+
+srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--directory", ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1)
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+        pg = b.new_page(viewport={"width": 430, "height": 932}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        J = lambda s: pg.eval_on_selector(s, "e=>e.click()")
+        pg.goto(f"http://localhost:{PORT}/index.html"); pg.wait_for_timeout(500)
+        ok(pg.is_visible("[data-a=template]"), "pantalla de inicio")
+        J("[data-a=template]"); pg.wait_for_timeout(800)
+        ok(pg.is_visible("#tabs"), "plantilla cargada")
+        # ir a un lunes con sesión
+        J("[data-a=pick]"); pg.wait_for_timeout(400)
+        lunes = pg.evaluate("(()=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toISOString().slice(0,10)})()")
+        pg.fill("#anyday", lunes); pg.dispatch_event("#anyday", "change"); pg.wait_for_timeout(600)
+        if pg.query_selector("[data-a=nopain]"): J("[data-a=nopain]"); pg.wait_for_timeout(200)
+        go = pg.query_selector("#dock .go")
+        if go and go.inner_text() == "Anotar":
+            J("#dock .go"); pg.wait_for_timeout(400); J("[data-a=ssave]"); pg.wait_for_timeout(500)
+        else:
+            J("#dock .go"); pg.wait_for_timeout(400)
+        ok(pg.query_selector("[data-a=rest-x]") is not None, "marcar serie arranca el descanso")
+        ok(pg.evaluate("document.querySelectorAll('.sr.done:not(.warm)').length") >= 1, "serie registrada")
+        # borrar y deshacer
+        J(".sr.done:not(.warm) [data-a=edit]"); pg.wait_for_timeout(400); J("[data-a=sdel]"); pg.wait_for_timeout(500)
+        ok(pg.evaluate("document.querySelectorAll('.sr.done:not(.warm)').length") == 0, "borrar serie")
+        J("[data-a=toastact]"); pg.wait_for_timeout(500)
+        ok(pg.evaluate("document.querySelectorAll('.sr.done:not(.warm)').length") == 1, "deshacer el borrado")
+        # editor de rutina: añadir ejercicio
+        J("#tabs [data-tab=cuerpo]"); pg.wait_for_timeout(300); J("[data-a=routine]"); pg.wait_for_timeout(300)
+        J("[data-a=sesopen]"); pg.wait_for_timeout(300); J("[data-a=exadd]"); pg.wait_for_timeout(300)
+        pg.fill("#exform [name=n]", "Ejercicio de prueba"); J("#exform button[type=submit]"); pg.wait_for_timeout(600)
+        ok("Ejercicio de prueba" in pg.inner_text("#view"), "añadir ejercicio a la rutina")
+        # molestias: zona nueva que quita un ejercicio y recálculo
+        J("[data-a=edback]"); pg.wait_for_timeout(300); J("[data-a=edclose]"); pg.wait_for_timeout(300); J("[data-a=zadd]"); pg.wait_for_timeout(400)
+        primero = pg.evaluate("document.querySelector('#zform select').name.slice(3)")
+        pg.fill("#zform [name=name]", "zona de prueba"); pg.select_option("#zform select >> nth=0", "skip"); J("#zform button[type=submit]"); pg.wait_for_timeout(600)
+        J("#tabs [data-tab=hoy]"); pg.wait_for_timeout(300); J("[data-a=painsheet]"); pg.wait_for_timeout(400)
+        pg.eval_on_selector("input[data-z='zona de prueba']", "e=>{e.value=8;e.dispatchEvent(new Event('input',{bubbles:true}))}"); J("[data-a=psave]"); pg.wait_for_timeout(600)
+        ok("Hoy no: molestia en zona de prueba" in pg.inner_text("#view") or primero not in pg.inner_text("#view"), "la molestia recalcula la sesión")
+        ok(not errs, "sin errores de JavaScript " + str(errs[:2]))
+        pg.close()
+
+        # seguridad: inyección de HTML y contaminación de prototipo al importar
+        t = json.load(open(os.path.join(ROOT, "routine.example.json")))
+        X = '<img src=x onerror="window.__x=1">'
+        code = next(iter(t["sessions"])); t["sessions"][code]["ex"][0]["n"] = "A " + X
+        malo = {"profile": t, "sets": [], "sessions": [], "__proto__": {"polluted": 1}}
+        path = os.path.join(ROOT, "tests", "_malo.json"); open(path, "w").write(json.dumps(malo))
+        pg = b.new_page(); pg.goto(f"http://localhost:{PORT}/index.html"); pg.wait_for_timeout(400)
+        pg.set_input_files("#imp", path); pg.wait_for_timeout(800)
+        for tab in ["semana", "progreso", "cuerpo", "hoy"]: J(f"#tabs [data-tab={tab}]"); pg.wait_for_timeout(200)
+        J("#tabs [data-tab=cuerpo]"); J("[data-a=routine]"); pg.wait_for_timeout(200); J("[data-a=sesopen]"); pg.wait_for_timeout(200)
+        ok(not pg.evaluate("window.__x || document.querySelectorAll('#view img').length"), "HTML inyectado se muestra como texto")
+        ok(not pg.evaluate("({}).polluted"), "sin contaminación de prototipo")
+        os.remove(path); b.close()
+finally:
+    srv.terminate()
+print("\n" + ("Todo correcto." if not fallos else f"{len(fallos)} fallos."))
+sys.exit(1 if fallos else 0)

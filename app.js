@@ -15,7 +15,8 @@ const nf = (n, d = 1) => (n == null ? '–' : Number(n).toLocaleString('es-ES', 
 const fdate = (s, o = { weekday: 'short', day: 'numeric', month: 'short' }) => dt(s).toLocaleDateString('es-ES', o);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const e1 = (kg, r) => (kg > 0 && r > 0 && r <= 12) ? (r === 1 ? kg : kg * (1 + r / 30)) : 0;
-const toast = t => { const el = $('#toast'); el.textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => el.textContent = '', 3000); };
+const toast = (t, act, fn, ms) => { const el = $('#toast'); el.textContent = t; S.toastFn = null; if (act) { const b = document.createElement('button'); b.className = 'tact'; b.dataset.a = 'toastact'; b.textContent = act; el.append(' ', b); S.toastFn = fn; }
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.textContent = ''; S.toastFn = null; }, ms || (act ? 6000 : 3000)); };
 const WEEK = ['S1 base', 'S2 acumulación', 'S3 máximo', 'Descarga'];
 const STORES = ['sessions', 'sets', 'pain', 'body', 'meta'];
 // Las zonas de molestia y sus reglas vienen del perfil de cada usuario (nunca del código).
@@ -130,15 +131,20 @@ function openDB() {
 function tx(store, mode, fn) {
   return new Promise((res, rej) => { const t = idb.transaction(store, mode); const q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); });
 }
+let setsVer = 0, IDX = null, IDXv = -1;
+const touch = store => { if (store === 'sets') setsVer++; };
+function idx() { if (IDX && IDXv === setsVer) return IDX; const byDate = new Map(), byEx = new Map();
+  for (const x of mem.sets.values()) { (byDate.get(x.date) || byDate.set(x.date, []).get(x.date)).push(x); (byEx.get(x.ex) || byEx.set(x.ex, []).get(x.ex)).push(x); }
+  IDX = { byDate, byEx, sum: new Map(), hist: new Map() }; IDXv = setsVer; return IDX; }
 async function put(store, obj) {
-  obj.updated_at = Date.now(); mem[store].set(obj.id, obj);
+  obj.updated_at = Date.now(); mem[store].set(obj.id, obj); touch(store);
   if (idb) { try { await tx(store, 'readwrite', s => s.put(obj)); } catch (e) { toast('No se pudo guardar en el iPhone.'); } }
 }
 async function putMany(store, list) {
-  list.forEach(o => { o.updated_at = o.updated_at || Date.now(); mem[store].set(o.id, o); });
+  list.forEach(o => { o.updated_at = o.updated_at || Date.now(); mem[store].set(o.id, o); }); touch(store);
   if (idb) await tx(store, 'readwrite', s => { list.forEach(o => s.put(o)); });
 }
-async function del(store, id) { mem[store].delete(id); if (idb) { try { await tx(store, 'readwrite', s => s.delete(id)); } catch {} } }
+async function del(store, id) { mem[store].delete(id); touch(store); if (idb) { try { await tx(store, 'readwrite', s => s.delete(id)); } catch {} } }
 const all = store => [...mem[store].values()];
 
 /* ================= estado ================= */
@@ -160,12 +166,14 @@ function codeFor(date) {
   return R.byWeekday[String(dt(date).getDay())] || null;
 }
 const isWork = x => x.t !== 'w';
-const warmsOn = (date, name) => all('sets').filter(x => x.date === date && x.ex === name && x.t === 'w');
-const setsOn = (date, name) => all('sets').filter(x => x.date === date && x.ex === name && isWork(x)).sort((a, b) => a.order - b.order);
+const warmsOn = (date, name) => (idx().byDate.get(date) || []).filter(x => x.ex === name && x.t === 'w');
+const setsOn = (date, name) => (idx().byDate.get(date) || []).filter(x => x.ex === name && isWork(x)).sort((a, b) => a.order - b.order);
 function history(name, before) {
+  const I = idx(), key = name + '|' + before; if (I.hist.has(key)) return I.hist.get(key);
   const by = new Map();
-  for (const x of all('sets')) if (x.ex === name && x.date < before && isWork(x)) { if (!by.has(x.date)) by.set(x.date, []); by.get(x.date).push(x); }
-  return [...by.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([date, sets]) => ({ date, sets: sets.sort((a, b) => a.order - b.order) }));
+  for (const x of (I.byEx.get(name) || [])) if (x.date < before && isWork(x)) { if (!by.has(x.date)) by.set(x.date, []); by.get(x.date).push(x); }
+  const out = [...by.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([date, sets]) => ({ date, sets: sets.sort((a, b) => a.order - b.order) }));
+  I.hist.set(key, out); return out;
 }
 const bestE1 = sets => Math.max(0, ...sets.map(s => e1(+s.kg, +s.reps)));
 function nextWeight(name, top, inc) {
@@ -228,8 +236,8 @@ function renderDock() {
   if (S.rest && R) {
     const left = Math.round((S.rest.end - Date.now()) / 1000), v = Math.max(0, left);
     cls = left <= 0 ? 'rest end' : 'rest';
-    html = `<div class="g"><small id="dock-l">${left <= 0 ? 'A por la siguiente' : 'Descanso'}${x ? '. Después: ' + esc(nextTxt) : ''}</small><b id="dock-t" class="n" aria-live="off">${Math.floor(v / 60)}:${pad(v % 60)}</b></div>
-      <button class="btn mini" data-a="rest-m" aria-label="Quitar 15 segundos">−15</button><button class="btn mini" data-a="rest-p" aria-label="Añadir 15 segundos">+15</button><button class="btn mini" data-a="rest-x">Saltar</button><i class="rp"><i id="dock-p" style="transform:scaleX(${Math.max(0, Math.min(1, (S.rest.end - Date.now()) / (S.rest.total || 1)))})"></i></i>`;
+    html = `<div class="g"><small id="dock-l">${left <= 0 ? 'A por la siguiente' : S.pushOff ? 'Sin cobertura: avisa la app si la tienes abierta' : 'Descanso'}${x && !S.pushOff ? '. Después: ' + esc(nextTxt) : ''}</small><b id="dock-t" class="n" aria-live="off">${Math.floor(v / 60)}:${pad(v % 60)}</b></div>
+      ${S.pushOff ? '' : ''}<button class="btn mini" data-a="rest-m" aria-label="Quitar 15 segundos">−15</button><button class="btn mini" data-a="rest-p" aria-label="Añadir 15 segundos">+15</button><button class="btn mini" data-a="rest-x">Saltar</button><i class="rp"><i id="dock-p" style="transform:scaleX(${Math.max(0, Math.min(1, (S.rest.end - Date.now()) / (S.rest.total || 1)))})"></i></i>`;
   } else if (x) {
     const ex = x.ex, isS = ex.unit === 's', reps = x.p.reps[j] ?? x.p.reps[x.p.reps.length - 1];
     const big = isS ? reps + ' s' : x.p.kg == null ? reps + ' reps' : x.p.kg > 0 ? `${nf(x.p.kg, 2)} kg × ${reps}` : `${reps} reps`;
@@ -284,7 +292,7 @@ function vHoy() {
   const date = S.date, P = plan(date), s = session(date), isToday = date === today();
   const day = fdate(date, { weekday: 'long', day: 'numeric', month: 'long' });
   const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(day[0].toUpperCase() + day.slice(1))}${isToday ? '' : ' (no es hoy)'}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
-  if (!P) return head + (isToday ? weekRow(date) : '') + vRest(date);
+  if (!P) return head + (isToday ? weekRow(date) + backupNag() : '') + vRest(date);
   const needsCheck = ZN().length && ZN().some(z => !painToday(date, z)) && !(s && s.checked);
   const hurtNow = ZN().filter(z => (painToday(date, z) || {}).v > 0).map(z => cap(z) + ' ' + painToday(date, z).v);
   const painLine = ZN().length && !needsCheck ? `<button class="list-btn painl" data-a="painsheet">${hurtNow.length ? 'Molestias: ' + esc(hurtNow.join(', ')) + '. Cambiar' : 'Sin molestias hoy. Anotar molestia'}</button>` : '';
@@ -308,7 +316,7 @@ function vHoy() {
   <p class="lbl" style="margin-top:14px">Sueño, de 1 a 5</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.sueno === v ? ' on' : ''}" data-a="sens" data-k="sueno" data-v="${v}" aria-pressed="${!!(s && s.sueno === v)}">${v}</button>`).join('')}</div></section>
   <section class="card"><p class="lbl">Notas</p><textarea id="nota" data-f="nota" aria-label="Notas de la sesión" placeholder="Qué has cambiado, cómo te has sentido">${esc(s ? s.nota : '')}</textarea></section>`;
   const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px">Terminar sesión</button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
-  return head + (isToday && !done ? weekRow(date) : '') + allDone + check + (fin ? '' : prog) + painLine + cards + tail + finBtn;
+  return head + (isToday && !done ? weekRow(date) + backupNag() : '') + allDone + check + (fin ? '' : prog) + painLine + cards + tail + finBtn;
 }
 function vRest(date) {
   const dow = dt(date).getDay(), mob = (R.mobilityDays || []).includes(dow);
@@ -350,7 +358,7 @@ function exCard(P, x, k, isCur) {
   const target = isS ? `<b class="n">${ex.hi} s</b><span>${n} series</span>` : bw ? `<b class="n">${p.reps[0] ? p.reps.join(', ') : range}</b><span>peso corporal, ${range}</span>`
     : p.kg == null ? `<b class="n">–</b><span>${range}. Primera vez: anota el peso en la primera serie.</span>` : `<b class="n">${nf(p.kg, 2)} kg</b><span>${range}</span>${p.up ? '<span class="up">sube peso</span>' : ''}`;
   const last = '';
-  const WU = !isS && ex.rest >= 150 && p.kg > 20 ? [[.5, 8], [.7, 5], [.85, 3]].map(([f, r]) => ({ kg: roundTo(p.kg * f, ex.inc || 2.5), reps: r })) : [], wDone = warmsOn(S.date, name);
+  const firstK = P.items.findIndex(y => !y.skip), WU = !isS && p.kg > 20 && ((k === firstK && ex.rest >= 120) || ex.rest >= 180) ? [[.5, 8], [.7, 5], [.85, 3]].map(([f, r]) => ({ kg: roundTo(p.kg * f, ex.inc || 2.5), reps: r })) : [], wDone = warmsOn(S.date, name);
   const warmRows = WU.map((w, k) => { const d = wDone.find(s => s.order === 101 + k);
     return `<div class="sr warm${d ? ' done' : ''}" role="row"><span class="num">C</span><span class="prev">Calentamiento</span><span class="val">${nf(d ? d.kg : w.kg, 2)}</span><span class="val">${d ? d.reps : w.reps}</span>
     <button class="chk" data-a="${d ? 'edit' : 'logwarm'}" data-id="${d ? esc(d.id) : ''}" data-i="${x.i}" data-k="${k}" data-kg="${w.kg}" data-r="${w.reps}" aria-label="${d ? 'Calentamiento hecho. Editar' : 'Marcar calentamiento ' + (k + 1)}"></button></div>`; }).join('');
@@ -368,7 +376,8 @@ function exCard(P, x, k, isCur) {
     <button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" aria-label="Cambiar peso y repeticiones de la serie ${j + 1}">${isS || bw ? '–' : p.kg == null ? '' : nf(p.kg, 2)}</button><button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" tabindex="-1" aria-hidden="true">${pr}</button>
     <button class="chk" data-a="log" data-i="${x.i}" data-j="${j}" aria-label="Marcar serie ${j + 1} como hecha"></button></div>`;
   }).join('');
-  const dots = `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span>Serie</span><span>Anterior</span><span>${isS ? '' : 'kg'}</span><span>${isS ? 's' : 'Reps'}</span><span></span></div>${warmRows}${rows}</div>
+  const cellify = h => h.replace(/<(span|button) class="(num|prev|val|chk)/g, '<$1 role="cell" class="$2');
+  const dots = `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span role="columnheader">Serie</span><span role="columnheader">Anterior</span><span role="columnheader">${isS ? '' : 'kg'}</span><span role="columnheader">${isS ? 's' : 'Reps'}</span><span role="columnheader"><span class="vh">Hecha</span></span></div>${cellify(warmRows + rows)}</div>
   <button class="list-btn add" data-a="log" data-i="${x.i}" data-j="${count}" data-new="1">Añadir serie</button>`;
   const ses = session(S.date), myNote = ses && ses.notes && ses.notes[name], lastNote = prevNote(name, S.date);
   const mates = P.items.filter(y => y.g === x.g && y !== x);
@@ -545,7 +554,7 @@ function vProgreso() {
   const heat = `<section class="card pad"><p class="lbl" style="margin-top:0">${nS} entrenos en las últimas 18 semanas</p><div class="heat" role="img" aria-label="${nS} días entrenados en las últimas 18 semanas">${cells}</div><div class="heatx"><span>${esc(fdate(W0, { day: 'numeric', month: 'short' }))}</span><span>Hoy</span></div></section>`;
   const W = all('sets').filter(isWork), days = [...new Set(W.map(x => x.date))], vol = W.reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0);
   const cnt = {}; W.forEach(x => { cnt[x.ex] = (cnt[x.ex] || 0) + 1; }); const fav = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
-  let mins = 0; days.forEach(d => { const M = summary(d); if (M && M.mins) mins += M.mins; });
+  let mins = 0; for (const [, L] of idx().byDate) { const ts = L.map(x => Date.parse(x.ts)).filter(Boolean); if (ts.length > 1) mins += (Math.max(...ts) - Math.min(...ts)) / 60000; }
   const tot = days.length ? `<section class="card pad"><p class="lbl" style="margin-top:0">En total</p><div class="sumg tot${mins >= 60 ? '' : ' t3'}"><div><span>Entrenos</span><b class="n">${days.length}</b></div><div><span>Series</span><b class="n">${nf(W.length, 0)}</b></div><div><span>Volumen</span><b class="n">${nf(vol / 1000, 1)}<small> t</small></b></div>${mins >= 60 ? `<div><span>Horas</span><b class="n">${nf(mins / 60, 0)}</b></div>` : ''}</div>${fav ? `<p class="cmp">El que más haces: <span>${esc(fav[0])}</span>, ${fav[1]} series.</p>` : ''}</section>` : '';
   return `<div class="hd"><div><h1>Progreso</h1><p class="sub">1RM estimado por ejercicio. ${recs ? recs + (recs === 1 ? ' récord' : ' récords') + ' en las últimas 4 semanas.' : ''}</p></div></div>` + tot + heat + body;
 }
@@ -640,7 +649,7 @@ function avisosCard() {
   const P = pushState(), pr = pushPrefs(), yn = (k, on) => `<div class="seg c3 sm" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="btn${on ? ' on' : ''}" data-a="pp" data-k="${k}" data-v="1">Sí</button><button class="btn${on ? '' : ' on'}" data-a="pp" data-k="${k}" data-v="0">No</button></div>`;
   if (!P || !P.token) return `<h2 class="sec">Avisos</h2><section class="card pad"><p class="sub" style="margin:0 0 12px">Fin del descanso con el móvil bloqueado, recordatorio los días de entreno y de movilidad, y resumen el domingo.</p>
     <button class="btn main wide" data-a="pushon">Activar avisos</button>
-    <p class="sub" style="margin:12px 0 0;font-size:.76rem">${standalone() ? '' : 'Funciona con la app abierta desde el icono de tu pantalla de inicio. '}El servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. El texto de cada aviso se escribe en tu iPhone: tus series no salen de aquí.</p></section>`;
+    <p class="sub" style="margin:12px 0 0;font-size:.76rem">${standalone() ? '' : 'Funciona con la app abierta desde el icono de tu pantalla de inicio. '}El servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. El texto de cada aviso se escribe en tu iPhone: tus series no salen de aquí. <a href="https://github.com/7nachooo/entreno/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener noreferrer">Política de privacidad</a>.</p></section>`;
   const hours = Array.from({ length: 33 }, (_, k) => { const m = 6 * 60 + k * 30; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); });
   return `<h2 class="sec">Avisos</h2><section class="card">
     <div class="row prow"><div class="g"><b>Fin del descanso</b><small>Con la siguiente serie</small></div>${yn('rest', pr.rest)}</div>
@@ -648,7 +657,7 @@ function avisosCard() {
     <div class="row prow"><div class="g"><b>Días de movilidad</b></div>${yn('mob', pr.mob)}</div>
     <label class="row prow"><div class="g"><b>Hora del recordatorio</b></div><select data-f="ptime" aria-label="Hora del recordatorio">${hours.map(h => `<option${h === pr.time ? ' selected' : ''}>${h}</option>`).join('')}</select></label>
     <div class="row prow"><div class="g"><b>Resumen del domingo</b><small>A las 20:00</small></div>${yn('week', pr.week)}</div>
-    <button class="list-btn" data-a="pushtest">Enviar un aviso de prueba</button><button class="list-btn" style="color:var(--hurt)" data-a="pushoff">Desactivar avisos</button></section>`;
+    <button class="list-btn" data-a="pushtest">Enviar un aviso de prueba</button><button class="list-btn" style="color:var(--hurt)" data-a="pushoff">Desactivar avisos</button><a class="list-btn" href="https://github.com/7nachooo/entreno/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener noreferrer">Política de privacidad</a></section>`;
 }
 
 /* ================= molestias ================= */
@@ -696,7 +705,7 @@ function vCuerpo() {
   <section class="card"><p class="lbl">Pantalla encendida mientras entrenas</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))">${(() => { let on = true; try { on = localStorage.getItem('awake') !== '0'; } catch {} return [['1', 'Sí'], ['0', 'No']].map(([v, l]) => `<button class="btn${(on ? '1' : '0') === v ? ' on' : ''}" data-a="awake" data-v="${v}">${l}</button>`).join(''); })()}</div></section>
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
   <h2 class="sec">Tus datos</h2><section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
-    <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. La app no tiene servidor: nada sale de aquí salvo las copias que exportes tú. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
+    <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. ${lastBackup() ? 'Última copia: ' + (dayDiff(lastBackup(), today()) === 0 ? 'hoy' : 'hace ' + dayDiff(lastBackup(), today()) + ' días') + '. ' : 'Aún no has hecho ninguna copia. '}Tus entrenos no salen de aquí salvo en las copias que exportes tú. Si activas los avisos, el servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
   <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>`;
 }
 function applyTheme() {
@@ -707,8 +716,16 @@ function applyTheme() {
 }
 async function share(name, text, type) {
   const file = new File([text], name, { type });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return true; } } catch (e) { if (e.name === 'AbortError') return false; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); return true;
+}
+const lastBackup = () => ((mem.meta.get('backup') || {}).data || {}).at || null;
+async function markBackup() { await put('meta', { id: 'backup', data: { at: today() } }); render(); }
+function backupNag() {
+  if (mem.sets.size < 20) return ''; const lb = lastBackup(), days = lb ? dayDiff(lb, today()) : null;
+  if (days != null && days < 21) return ''; let snooze = ''; try { snooze = localStorage.getItem('nag') || ''; } catch {} if (snooze === today()) return '';
+  return `<section class="card pad nag"><p class="big">${lb ? 'Hace ' + days + ' días de tu última copia' : 'Aún no tienes ninguna copia'}</p><p class="sub" style="margin:4px 0 12px">iOS puede borrar los datos de las apps web. Guarda una copia cifrada en Archivos o iCloud.</p>
+  <div style="display:flex;gap:8px"><button class="btn main" style="flex:1" data-a="expenc">Hacer copia cifrada</button><button class="btn" data-a="nagoff">Mañana</button></div></section>`;
 }
 function strongCSV() {
   const q = v => { let t = String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
@@ -725,7 +742,7 @@ function strongCSV() {
 /* ================= primer uso ================= */
 function vStart() {
   return `<div class="hd"><div><h1>Entreno</h1><p class="sub">Registro de gimnasio que funciona sin conexión</p></div></div>
-  <section class="card pad"><p class="big" style="margin-bottom:6px">Tus datos son solo tuyos</p><p class="sub" style="margin:0">Rutina, series, peso y molestias se guardan únicamente en este dispositivo. La app no tiene servidor ni cuentas y no envía nada a ningún sitio. Para hacer una copia, usa Exportar en la pestaña Cuerpo.</p></section>
+  <section class="card pad"><p class="big" style="margin-bottom:6px">Tus datos son solo tuyos</p><p class="sub" style="margin:0">Rutina, series, peso y molestias se guardan solo en este dispositivo. No hay cuentas ni analítica. Los avisos son opcionales: si los activas, un servidor guarda la dirección de avisos de este iPhone y a qué hora avisar, nada de tus entrenos.</p></section>
   <section style="display:grid;gap:8px"><label class="btn main wide" style="display:grid;place-items:center">Importar mi archivo (JSON)<input type="file" accept="application/json,.json" id="imp" hidden></label>
   <button class="btn wide" data-a="template">Empezar con la plantilla PPL de 5 días</button></section>`;
 }
@@ -733,7 +750,7 @@ function vStart() {
 /* ================= constancia: objetivo semanal y racha ================= */
 const monday = d => addDays(d, -((dt(d).getDay() + 6) % 7));
 function weekInfo(date = today()) {
-  const trained = new Set(all('sets').map(x => x.date)), mon = monday(date), goal = R.weeklyGoal || 5;
+  const trained = new Set(idx().byDate.keys()), mon = monday(date), goal = R.weeklyGoal || 5;
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)), count = days.filter(d => trained.has(d)).length;
   let streak = count >= goal ? 1 : 0, w = addDays(mon, -7);
   for (let k = 0; k < 260; k++, w = addDays(w, -7)) { const c = Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter(d => trained.has(d)).length; if (c >= goal) streak++; else break; }
@@ -748,12 +765,15 @@ function weekRow(date = today()) {
   return `<section class="card week"><div class="wtop"><div><b class="n">${W.count}<small> de ${W.goal}</small></b><span>${msg}</span></div>${W.streak ? `<div class="st"><b class="n">${W.streak}</b><span>${W.streak === 1 ? 'semana' : 'semanas'} de racha</span></div>` : ''}</div><div class="wds">${cells}</div></section>`;
 }
 function summary(date) {
-  const sets = all('sets').filter(x => x.date === date && isWork(x)); if (!sets.length) return null;
+  const I = idx(); if (I.sum.has(date)) return I.sum.get(date); const r = summary0(date); I.sum.set(date, r); return r;
+}
+function summary0(date) {
+  const sets = (idx().byDate.get(date) || []).filter(isWork); if (!sets.length) return null;
   const vol = sets.reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0), ts = sets.map(x => Date.parse(x.ts)).filter(Boolean).sort((a, b) => a - b);
   const mins = ts.length > 1 ? Math.round((ts[ts.length - 1] - ts[0]) / 60000) : null;
   const recs = []; for (const name of new Set(sets.map(x => x.ex))) { const prev = Math.max(0, ...history(name, date).map(h => bestE1(h.sets))); const mine = sets.filter(x => x.ex === name); let b = null; mine.forEach(x => { if (!b || e1(+x.kg, +x.reps) > e1(+b.kg, +b.reps)) b = x; }); if (prev && b && e1(+b.kg, +b.reps) > prev + .01) recs.push({ name, set: b }); }
   const code = codeFor(date); let prevVol = null, prevDate = null;
-  if (code) { const past = [...new Set(all('sets').filter(x => x.date < date).map(x => x.date))].filter(d => codeFor(d) === code).sort(); prevDate = past[past.length - 1]; if (prevDate) prevVol = all('sets').filter(x => x.date === prevDate).reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0); }
+  if (code) { const past = [...idx().byDate.keys()].filter(d => d < date && codeFor(d) === code).sort(); prevDate = past[past.length - 1]; if (prevDate) prevVol = (idx().byDate.get(prevDate) || []).filter(isWork).reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0); }
   return { sets: sets.length, vol, mins, recs, prevVol, prevDate };
 }
 
@@ -817,11 +837,11 @@ async function syncPush(force) {
   if (!force && Date.now() - (syncPush.t || 0) < 30 * 60000) return; syncPush.t = Date.now();
   const pr = pushPrefs(), [hh, mm] = pr.time.split(':').map(Number), jobs = [], trained = new Set(all('sets').map(x => x.date));
   const at = (d, h, m) => { const x = dt(d); x.setHours(h, m, 0, 0); return x; };
-  for (let k = 0; k < 14; k++) { const d = addDays(today(), k), dow = dt(d).getDay(), when = at(d, hh, mm); if (when <= new Date() || trained.has(d)) continue;
+  for (let k = 0; k < 28; k++) { const d = addDays(today(), k), dow = dt(d).getDay(), when = at(d, hh, mm); if (when <= new Date() || trained.has(d)) continue;
     if (pr.train && codeFor(d)) jobs.push({ kind: 'train', at: when.toISOString() });
     else if (pr.mob && (R.mobilityDays || []).includes(dow) && !codeFor(d)) jobs.push({ kind: 'mob', at: when.toISOString() }); }
   if (pr.week) { let sun = nextDow(0), w = at(sun, 20, 0); if (w <= new Date()) w = at(addDays(sun, 7), 20, 0); jobs.push({ kind: 'week', at: w.toISOString() }); }
-  try { await writeNotif(); await api({ op: 'schedule', token: P.token, replace: ['train', 'mob', 'week'], jobs }); } catch {}
+  try { await writeNotif(); await api({ op: 'schedule', token: P.token, replace: ['train', 'mob', 'week'], jobs }); } catch { syncPush.t = 0; }
 }
 let restT = 0;
 function pushRest() {
@@ -830,7 +850,7 @@ function pushRest() {
     try { if (!S.rest) return api({ op: 'cancel', token: P.token, kinds: ['rest'] });
       const D = plan(S.date), x = D && current(D), j = x ? freeSlot(x) : -1, reps = x ? (x.p.reps[j] ?? x.p.reps[x.p.reps.length - 1]) : 0;
       await writeNotif({ title: 'Descanso terminado', body: x ? `${x.name}, serie ${j + 1} de ${x.n}${x.p.kg ? ': ' + nf(x.p.kg, 2) + ' kg × ' + reps : ''}.` : 'A por la siguiente serie.' });
-      await api({ op: 'schedule', token: P.token, replace: ['rest'], jobs: [{ kind: 'rest', at: new Date(S.rest.end).toISOString() }] }); } catch {}
+      await api({ op: 'schedule', token: P.token, replace: ['rest'], jobs: [{ kind: 'rest', at: new Date(S.rest.end).toISOString() }] }); S.pushOff = false; } catch { S.pushOff = !!S.rest; renderDock(); }
   }, 500);
 }
 
@@ -916,7 +936,8 @@ document.addEventListener('click', async e => {
     case 'sr': st.reps = Math.min(st.unit === 's' ? 3600 : 200, Math.max(1, st.reps + (st.unit === 's' ? 5 : 1) * +b.dataset.d)); editSheet(); break;
     case 'srir': st.rir = +b.dataset.v; editSheet(); break;
     case 'ssave': { const copy = { ...st }; dismissSheet(); await saveSet(copy); break; }
-    case 'sdel': await del('sets', st.id); closeSheet(); break;
+    case 'sdel': { const old = { ...mem.sets.get(st.id) }; await del('sets', st.id); closeSheet(); toast('Serie borrada.', 'Deshacer', async () => { await put('sets', old); render(); }); break; }
+    case 'toastact': { const f = S.toastFn; $('#toast').textContent = ''; S.toastFn = null; if (f) await f(); break; }
     case 'sclose': closeSheet(); break;
     case 'alt': { const s = ensureSession(S.date, codeFor(S.date)); s.alt = s.alt || {}; s.alt[b.dataset.i] = !s.alt[b.dataset.i]; await put('sessions', s); render(); break; }
     case 'nopain': { const s = ensureSession(S.date, codeFor(S.date)); s.checked = true; await put('sessions', s); render(); break; }
@@ -960,7 +981,8 @@ document.addEventListener('click', async e => {
     case 'exunit': readExForm(); S.edit.ex.unit = b.dataset.v; if (b.dataset.v === 's') { S.edit.ex.lo = S.edit.ex.hi = 60; S.edit.ex.inc = 0; } exSheet(); break;
     case 'exss': readExForm(); S.edit.ex.ss = b.dataset.v === '1'; exSheet(); break;
     case 'exmove': { const L = R.sessions[S.edit.code].ex, i = S.edit.i, j = i + +b.dataset.d; if (j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; dismissSheet(); await saveProfile(); break; }
-    case 'exdel': if (R.sessions[S.edit.code].ex.length < 2) { toast('Una sesión necesita al menos un ejercicio.'); break; } R.sessions[S.edit.code].ex.splice(S.edit.i, 1); dismissSheet(); await saveProfile('Ejercicio quitado.'); break;
+    case 'exdel': { if (R.sessions[S.edit.code].ex.length < 2) { toast('Una sesión necesita al menos un ejercicio.'); break; } const code = S.edit.code, i = S.edit.i, [gone] = R.sessions[code].ex.splice(i, 1); dismissSheet(); await saveProfile();
+      toast('Ejercicio quitado.', 'Deshacer', async () => { if (R.sessions[code]) { R.sessions[code].ex.splice(i, 0, gone); await saveProfile(); } }); break; }
     case 'goal': R.weeklyGoal = +b.dataset.v; await saveProfile(); break;
     case 'cycle': R.cycle = b.dataset.v === '1'; await saveProfile(); break;
     case 'stype': st.t = b.dataset.v || undefined; editSheet(); break;
@@ -986,7 +1008,8 @@ document.addEventListener('click', async e => {
     case 'kgd': { const bs = all('body').sort((x, y) => x.date < y.date ? -1 : 1); S.kg = Math.min(400, Math.max(20, Math.round(((S.kg ?? (bs.length ? bs[bs.length - 1].kg : 70)) + +b.dataset.d) * 10) / 10)); render(); break; }
     case 'savekg': { const bs = all('body').sort((x, y) => x.date < y.date ? -1 : 1); const kg = S.kg ?? (bs.length ? bs[bs.length - 1].kg : null); if (kg) { await put('body', { ...(mem.body.get(today()) || {}), id: today(), date: today(), kg }); S.kg = null; toast('Peso guardado.'); render(); } break; }
     case 'theme': try { localStorage.setItem('theme', b.dataset.v); } catch {} applyTheme(); render(); break;
-    case 'expjson': share('entreno-' + today() + '.json', JSON.stringify(backup()), 'application/json'); break;
+    case 'expjson': if (await share('entreno-' + today() + '.json', JSON.stringify(backup()), 'application/json')) await markBackup(); break;
+    case 'nagoff': try { localStorage.setItem('nag', today()); } catch {} render(); break;
     case 'expenc': S.sheet = { kind: 'pass', mode: 'export' }; passSheet(); break;
     case 'wipe': S.sheet = { kind: 'wipe' }; wipeSheet(); break;
     case 'wipeok': { await disablePush(true); try { idb && idb.close(); } catch {} await new Promise(r => { const q = indexedDB.deleteDatabase('entreno'); q.onsuccess = q.onerror = q.onblocked = r; });
@@ -1036,12 +1059,13 @@ document.addEventListener('submit', async e => {
   if (st.mode === 'export') {
     if (p1.length < 12) return passSheet('Usa al menos 12 caracteres.');
     if (p1 !== p2) return passSheet('Las contraseñas no coinciden.');
-    const text = await encryptJSON(backup(), p1); closeSheet(); share('entreno-cifrado-' + today() + '.json', text, 'application/json');
+    const text = await encryptJSON(backup(), p1); closeSheet(); if (await share('entreno-cifrado-' + today() + '.json', text, 'application/json')) { await markBackup(); toast('Copia cifrada guardada.'); }
   } else {
     try { await importText(S.pendingImport, p1); } catch (err) { passSheet(err.message || 'No se pudo abrir.'); }
   }
 });
 let wasW = innerWidth; new ResizeObserver(() => { if (innerWidth !== wasW) { wasW = innerWidth; drawChart(); tabX = null; moveTab(); } }).observe(document.body);
+addEventListener('online', () => { syncPush(true); if (S.rest) pushRest(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncPush(); if (S.date !== today() && !S.sheet) S.date = today(); tick(); refresh(); } });
 
 /* ================= arranque ================= */
@@ -1051,7 +1075,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { sy
   catch { idb = null; toast('Este navegador no guarda datos: usa Safari y añade la app a la pantalla de inicio.'); }
   try { const p = (mem.meta.get('profile') || {}).data; R = p ? cleanProfile(p) : null; } catch { R = null; }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').then(reg => {
+    const had = !!navigator.serviceWorker.controller;
+    reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'activated' && had) toast('Hay una versión nueva de Entreno.', 'Cargar', () => location.reload(), 15000); }); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
   render(); syncPush();
 })();
 }
