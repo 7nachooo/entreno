@@ -34,7 +34,7 @@ Modelo de amenazas resumido: la app no tiene backend, así que los riesgos está
 | --- | --- |
 | Inyección de código (XSS) | Content Security Policy estricta: solo scripts propios (`script-src 'self'`), sin `eval`, sin scripts en línea, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`. Todo texto que viene de datos se escapa antes de mostrarse. |
 | Archivos importados maliciosos | Se tratan como entrada no confiable: límite de 5 MB y reconstrucción campo a campo con listas blancas de tipos, longitudes y rangos. Las claves desconocidas, como `__proto__` o `constructor`, se descartan (sin contaminación de prototipos). Las búsquedas en mapas usan `Object.hasOwn`. |
-| Fuga de datos a terceros | Sin dependencias, CDN ni APIs externas. Fuente Manrope alojada aquí. `Referrer-Policy: no-referrer`. |
+| Fuga de datos a terceros | Sin dependencias, CDN ni APIs externas. Usa la fuente del sistema (SF Pro), sin descargas externas. `Referrer-Policy: no-referrer`. |
 | Copias de seguridad robadas | Cifrado AES-256-GCM con autenticación, también de la cabecera. La clave se deriva con PBKDF2-HMAC-SHA256 y 600.000 iteraciones (recomendación de OWASP), con sal de 16 bytes e IV de 12 bytes aleatorios por copia. La contraseña, de 12 caracteres como mínimo, no se guarda en ningún sitio. |
 | Inyección de fórmulas en CSV | Las celdas de texto que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno se neutralizan con un apóstrofo (OWASP CSV Injection). |
 | Clickjacking | La app se sale de cualquier iframe. GitHub Pages no permite la cabecera `frame-ancestors`. |

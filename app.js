@@ -164,6 +164,24 @@ const roundTo = (v, step) => Math.max(step, Math.round(v / step) * step);
 const lastPain = zone => { const p = all('pain').filter(x => x.zone === zone).sort((a, b) => a.date < b.date ? -1 : 1).pop(); return p; };
 const painToday = (date, zone) => all('pain').find(x => x.date === date && x.zone === zone);
 
+/* ================= movimiento ================= */
+const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Muelle de Apple con dos parámetros: respuesta (s) y amortiguación (1 = sin rebote). Parte del valor visible y conserva la velocidad.
+function spring({ from, to, v = 0, response = .35, damping = 1, onUpdate, onDone }) {
+  const k = (2 * Math.PI / response) ** 2, c = 4 * Math.PI * damping / response;
+  let x = from, vel = v, last = performance.now(), id = 0, alive = true;
+  const h = { stop() { alive = false; cancelAnimationFrame(id); } };
+  if (RM()) { onUpdate(to); onDone && onDone(); return h; }
+  const step = now => { if (!alive) return; let dt = Math.min(.064, (now - last) / 1000); last = now;
+    while (dt > 0) { const st = Math.min(dt, 1 / 240); vel += (-k * (x - to) - c * vel) * st; x += vel * st; dt -= st; }
+    if (Math.abs(x - to) < .4 && Math.abs(vel) < 8) { onUpdate(to); alive = false; onDone && onDone(); return; }
+    onUpdate(x); id = requestAnimationFrame(step); };
+  id = requestAnimationFrame(step); return h;
+}
+const project = (v, d = .998) => (v / 1000) * d / (1 - d);           // dónde acabaría un gesto lanzado
+const rubber = (o, dim, c = .55) => (o * dim * c) / (dim + c * Math.abs(o)); // resistencia progresiva en los bordes
+const velocity = hist => { if (hist.length < 2) return 0; const a = hist[0], b = hist[hist.length - 1]; return b[0] - a[0] > 0 ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; };
+
 /* ================= barra "Ahora": siguiente serie o descanso ================= */
 let rT = 0, actx = null;
 function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .25); } catch {} }
@@ -237,13 +255,18 @@ function vHoy() {
   const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(day[0].toUpperCase() + day.slice(1))}${isToday ? '' : ' (no es hoy)'}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
   if (!P) return head + vRest(date);
   const needsCheck = ZN().some(z => !painToday(date, z)) && !(s && s.checked);
-  const check = needsCheck ? `<section class="card"><p style="margin:0 0 12px;font-weight:700">¿Alguna molestia antes de empezar?</p>
+  const check = needsCheck ? `<section class="card pad"><p class="big" style="margin-bottom:12px">¿Alguna molestia antes de empezar?</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn main" data-a="nopain">Ninguna</button><button class="btn" data-a="painsheet">Anotar molestia</button></div></section>` : '';
   const planned = P.items.filter(x => !x.skip).reduce((a, x) => a + x.n, 0), done = P.items.reduce((a, x) => a + x.done.length, 0);
-  const prog = `<div class="wk"><p>${rirTxt(P.w)}</p><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p class="n"><b>${done}</b> de ${planned} series</p></div>`;
+  const doneSets = P.items.flatMap(x => x.done), vol = doneSets.reduce((a, d) => a + (+d.kg || 0) * (+d.reps || 0), 0);
+  const ts = doneSets.map(d => Date.parse(d.ts)).filter(Boolean).sort((a, b) => a - b);
+  const mins = ts.length ? Math.max(1, Math.round(((isToday && current(P) ? Date.now() : ts[ts.length - 1]) - ts[0]) / 60000)) : 0;
+  const dur = mins >= 60 ? Math.floor(mins / 60) + ' h ' + pad(mins % 60) : mins + ' min';
+  const prog = `<section class="card live"><div><span>Duración</span><b class="n">${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
+  <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${rirTxt(P.w)}</p></section>`;
   const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
   const cards = P.items.map((x, k) => x.skip ? exCard(P, x, k) : x.i === show ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
-  const allDone = !cur && done > 0 ? `<section class="card"><p style="margin:0;font-weight:700" class="ok">Sesión completada: ${done} series.</p><p class="sub" style="margin:4px 0 0">Anota abajo la cinta y cómo te has sentido.</p></section>` : '';
+  const allDone = !cur && done > 0 ? `<section class="card pad"><p class="big ok">Sesión completada</p><p class="sub" style="margin:4px 0 0">Anota abajo la cinta y cómo te has sentido.</p></section>` : '';
   const c = s ? s.cinta : 0;
   const tail = `<h2 class="sec">Al terminar</h2>
   <section class="card"><p class="lbl">Cinta inclinada, en minutos</p><div class="seg c6">${[0, 10, 15, 20, 25, 30].map(m => `<button class="btn${s && s.cintaSet && c === m ? ' on' : ''}" data-a="cinta" data-v="${m}" aria-pressed="${!!(s && s.cintaSet && c === m)}">${m}</button>`).join('')}</div></section>
@@ -260,7 +283,7 @@ function vRest(date) {
   const rows = NP ? NP.items.filter(x => !x.skip).map(x => { const ex = x.ex, isS = ex.unit === 's';
     const range = ex.hi ? (ex.lo === ex.hi ? ex.hi : ex.lo + '–' + ex.hi) + (isS ? ' s' : '') : 'al fallo';
     return `<div class="row"><div class="g"><b>${esc(x.name)}</b><small class="n">${x.n} series de ${range}</small></div>${x.p.kg ? `<span class="v n">${nf(x.p.kg, 2)}<small> kg</small></span>` : ''}</div>`; }).join('') : '';
-  return `<section class="card"><p class="big">${mob ? 'Día de movilidad' : 'Día de descanso'}</p><p class="sub" style="margin:4px 0 0">${mob ? '15 minutos de movilidad de hombro, cadera y muñeca bastan. ' : ''}Recuperar también es entrenar.</p></section>
+  return `<section class="card pad"><p class="big">${mob ? 'Día de movilidad' : 'Día de descanso'}</p><p class="sub" style="margin:4px 0 0">${mob ? '15 minutos de movilidad de hombro, cadera y muñeca bastan. ' : ''}Recuperar también es entrenar.</p></section>
   ${NP ? `<h2 class="sec">${esc(when)}: ${esc(NP.ses.name)}</h2><section class="card">${rows}</section>` : ''}
   <button class="btn wide" data-a="pick">Entrenar hoy igualmente</button>`;
 }
@@ -279,26 +302,57 @@ function exCard(P, x, k, isCur) {
   const range = ex.hi ? (ex.lo === ex.hi ? ex.hi : ex.lo + '–' + ex.hi) + (isS ? ' s' : ' reps') : 'al fallo';
   const target = isS ? `<b class="n">${ex.hi} s</b><span>${n} series</span>` : bw ? `<b class="n">${p.reps[0] ? p.reps.join(', ') : range}</b><span>peso corporal, ${range}</span>`
     : p.kg == null ? `<b class="n">–</b><span>${range}. Primera vez: anota el peso en la primera serie.</span>` : `<b class="n">${nf(p.kg, 2)} kg</b><span>${range}</span>${p.up ? '<span class="up">sube peso</span>' : ''}`;
-  const last = p.last ? `<p>Última vez, ${esc(fdate(p.last.date, { day: 'numeric', month: 'short' }))}: <span class="n" style="color:var(--ink)">${esc(setsTxt(p.last.sets))}</span></p>` : '';
+  const last = '';
   const warm = k === 0 && ex.rest >= 150 && p.kg > 20 ? `<p class="n">Aproximación: ${[[.5, 8], [.7, 5], [.85, 3]].map(([f, r]) => nf(roundTo(p.kg * f, ex.inc || 2.5), 2) + '×' + r).join(', ')}</p>` : '';
   const best = Math.max(0, ...history(name, S.date).map(h => bestE1(h.sets)));
-  const count = Math.max(n, done.length);
-  const dots = Array.from({ length: count }, (_, j) => {
-    const d = done.find(s => s.order === j + 1);
-    if (d) { const rec = best && e1(+d.kg, +d.reps) > best + .01; return `<button class="dot done${rec ? ' rec' : ''}" data-a="edit" data-id="${esc(d.id)}" aria-label="Serie ${j + 1}: ${nf(d.kg, 2)} kg por ${d.reps}. Tocar para editar"><span>${d.kg ? nf(d.kg, 2) : ''}<small>${d.kg ? '×' : ''}${d.reps}</small></span></button>`; }
+  const count = Math.max(n, done.length), prevSets = p.last ? p.last.sets : [];
+  const rows = Array.from({ length: count }, (_, j) => {
+    const d = done.find(s => s.order === j + 1), pv = prevSets[j], prev = pv ? fmtSet(pv, isS) : '–';
+    if (d) { const rec = best && e1(+d.kg, +d.reps) > best + .01;
+      return `<div class="sr done${rec ? ' rec' : ''}" role="row"><span class="num">${j + 1}</span><span class="prev">${esc(prev)}</span>
+      <button class="val" data-a="edit" data-id="${esc(d.id)}" aria-label="Serie ${j + 1}: ${isS ? d.reps + ' segundos' : nf(d.kg, 2) + ' kilos por ' + d.reps}${rec ? ', récord' : ''}. Editar">${isS || bw ? '–' : nf(d.kg, 2)}</button><button class="val" data-a="edit" data-id="${esc(d.id)}" tabindex="-1" aria-hidden="true">${d.reps}</button>
+      <button class="chk" data-a="edit" data-id="${esc(d.id)}" tabindex="-1" aria-hidden="true"></button></div>`; }
     const pr = p.reps[j] ?? p.reps[p.reps.length - 1];
-    return `<button class="dot" data-a="log" data-i="${x.i}" data-j="${j}" aria-label="Marcar serie ${j + 1}"><span>${pr}<small>${isS ? 's' : 'reps'}</small></span></button>`;
-  }).join('') + `<button class="dot plus" data-a="log" data-i="${x.i}" data-j="${count}" aria-label="Añadir serie">+</button>`;
+    return `<div class="sr" role="row"><span class="num">${j + 1}</span><span class="prev">${esc(prev)}</span>
+    <button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" aria-label="Cambiar peso y repeticiones de la serie ${j + 1}">${isS || bw ? '–' : p.kg == null ? '' : nf(p.kg, 2)}</button><button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" tabindex="-1" aria-hidden="true">${pr}</button>
+    <button class="chk" data-a="log" data-i="${x.i}" data-j="${j}" aria-label="Marcar serie ${j + 1} como hecha"></button></div>`;
+  }).join('');
+  const dots = `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span>Serie</span><span>Anterior</span><span>${isS ? '' : 'kg'}</span><span>${isS ? 's' : 'Reps'}</span><span></span></div>${rows}</div>
+  <button class="list-btn add" data-a="log" data-i="${x.i}" data-j="${count}" data-new="1">Añadir serie</button>`;
   return `<section class="card ex${isCur ? ' cur' : ''}"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
-  <div class="target">${target}</div>${last}${warm}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}<div class="dots">${dots}</div></section>`;
+  <div class="target">${target}</div>${last}${warm}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${dots}</section>`;
 }
 
 /* ================= hoja inferior ================= */
-function openSheet(html) { $('#sheet-in').innerHTML = html; $('#sheet').hidden = false; }
-function closeSheet() { $('#sheet').hidden = true; S.sheet = null; render(); }
+const SH = { y: 0, h: 1, anim: null, closing: false, moved: false };
+function setSheetY(y) { SH.y = y; $('#sheet .in').style.transform = `translate3d(0,${y}px,0)`; $('#scrim').style.opacity = Math.max(0, Math.min(1, 1 - y / SH.h)); }
+function openSheet(html) {
+  $('#sheet-in').innerHTML = html; const root = $('#sheet');
+  if (!root.hidden && !SH.closing) return;   // solo cambia el contenido
+  const wasHidden = root.hidden; root.hidden = false; SH.closing = false; SH.h = $('#sheet .in').offsetHeight || 400;
+  if (SH.anim) SH.anim.stop(); if (wasHidden) setSheetY(SH.h);   // si se estaba cerrando, sigue desde donde está
+  SH.anim = spring({ from: SH.y, to: 0, response: .4, damping: 1, onUpdate: setSheetY });
+}
+function dismissSheet(v = 0) {
+  const root = $('#sheet'); S.sheet = null; if (root.hidden || SH.closing) return;
+  SH.closing = true; SH.h = $('#sheet .in').offsetHeight || 400; if (SH.anim) SH.anim.stop();
+  SH.anim = spring({ from: SH.y, to: SH.h + 24, v, response: .32, damping: 1, onUpdate: setSheetY, onDone: () => { root.hidden = true; SH.closing = false; SH.anim = null; } });
+}
+function closeSheet(v) { dismissSheet(v); render(); }
+(() => { const panel = $('#sheet .in'); let d = null;
+  panel.addEventListener('pointerdown', e => { if (SH.closing) return; d = { y0: e.clientY, start: SH.y, hist: [[e.timeStamp, e.clientY]], on: false, id: e.pointerId }; });
+  panel.addEventListener('pointermove', e => { if (!d) return; const dy = e.clientY - d.y0;
+    if (!d.on) { if (Math.abs(dy) < 10) return; if (dy > 0 && panel.scrollTop > 0) { d = null; return; } d.on = true; panel.setPointerCapture(d.id); if (SH.anim) SH.anim.stop(); d.start = SH.y; d.y0 = e.clientY; }
+    let y = d.start + e.clientY - d.y0; if (y < 0) y = -rubber(-y, SH.h); setSheetY(y);
+    d.hist.push([e.timeStamp, e.clientY]); if (d.hist.length > 6) d.hist.shift(); });
+  const end = () => { if (!d) return; const g = d; d = null; if (!g.on) return; SH.moved = true; setTimeout(() => { SH.moved = false; }, 60);
+    const v = velocity(g.hist); if (SH.y + project(v) > SH.h * .45) return closeSheet(v);
+    SH.anim = spring({ from: SH.y, to: 0, v, response: .3, damping: .8, onUpdate: setSheetY }); };
+  panel.addEventListener('pointerup', end); panel.addEventListener('pointercancel', end);
+})();
 function editSheet() {
   const st = S.sheet, isS = st.unit === 's';
-  openSheet(`<p style="margin:0;font-weight:800;font-size:20px">${esc(st.name)}</p><p class="sub" style="margin:2px 0 6px">Serie ${st.order}</p>
+  openSheet(`<p class="big">${esc(st.name)}</p><p class="sub" style="margin:2px 0 6px">Serie ${st.order}</p>
   ${st.bw ? '' : `<div class="step"><button class="btn" data-a="sk" data-d="-1" aria-label="Menos peso">−</button><div><b>${nf(st.kg, 2)}</b><small>kg</small></div><button class="btn" data-a="sk" data-d="1" aria-label="Más peso">+</button></div>`}
   <div class="step"><button class="btn" data-a="sr" data-d="-1" aria-label="Menos">−</button><div><b>${st.reps}</b><small>${isS ? 'segundos' : 'repeticiones'}</small></div><button class="btn" data-a="sr" data-d="1" aria-label="Más">+</button></div>
   ${isS ? '' : `<p class="lbl" style="margin-top:6px">RIR (repeticiones en reserva)</p><div class="seg c5">${[0, 1, 2, 3, 4].map(v => `<button class="btn${st.rir === v ? ' on' : ''}" data-a="srir" data-v="${v}">${v}</button>`).join('')}</div>`}
@@ -306,13 +360,13 @@ function editSheet() {
 }
 function painSheet() {
   const vals = S.sheet.vals;
-  openSheet(`<p style="margin:0 0 4px;font-weight:800;font-size:20px">Molestias</p><p class="sub" style="margin-bottom:8px">De 0 a 10. Con 3 o más, la sesión se adapta.</p>
-  ${ZN().map(z => `<p class="lbl" style="margin-top:14px">${esc(z[0].toUpperCase() + z.slice(1))}</p><div class="seg c6">${[0, 1, 2, 3, 5, 7].map(v => `<button class="btn${vals[z] === v ? ' on' : ''} n" data-a="pv" data-z="${esc(z)}" data-v="${v}" style="${vals[z] === v && v >= 3 ? 'background:var(--hurt);border-color:var(--hurt);color:#0B0B0B' : ''}">${v}</button>`).join('')}</div>`).join('')}
+  openSheet(`<p class="big" style="margin-bottom:4px">Molestias</p><p class="sub" style="margin-bottom:8px">De 0 a 10. Con 3 o más, la sesión se adapta.</p>
+  ${ZN().map(z => `<p class="lbl" style="margin-top:14px">${esc(z[0].toUpperCase() + z.slice(1))}</p><div class="seg c6">${[0, 1, 2, 3, 5, 7].map(v => `<button class="btn${vals[z] === v ? ' on' : ''} n" data-a="pv" data-z="${esc(z)}" data-v="${v}" style="${vals[z] === v && v >= 3 ? 'background:var(--hurt);color:#FFF' : ''}">${v}</button>`).join('')}</div>`).join('')}
   <div style="display:flex;gap:8px;margin-top:18px"><button class="btn main" style="flex:1" data-a="psave">Empezar</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
 }
 function pickSheet() {
   const cur = codeFor(S.date);
-  openSheet(`<p style="margin:0 0 12px;font-weight:800;font-size:20px">¿Qué sesión haces hoy?</p>
+  openSheet(`<p class="big" style="margin-bottom:12px">¿Qué sesión haces hoy?</p>
   ${Object.entries(R.sessions).map(([c, s]) => `<button class="btn wide pick${cur === c ? ' on' : ''}" data-a="setcode" data-c="${c}"><b style="display:block">${esc(s.name)}</b><small>${esc(s.full)}</small></button>`).join('')}
   <button class="btn wide${cur === null ? ' on' : ''}" style="margin-bottom:8px" data-a="setcode" data-c="">Descanso</button>
   <p class="lbl" style="margin-top:10px">Otro día</p><div class="seg c4">${[-2, -1, 0, 1].map(d => { const x = addDays(today(), d); return `<button class="btn${x === S.date ? ' on' : ''}" data-a="setdate" data-d="${x}">${esc(fdate(x, { weekday: 'short', day: 'numeric' }))}</button>`; }).join('')}</div>
@@ -321,17 +375,17 @@ function pickSheet() {
 
 function passSheet(msg) {
   const exp = S.sheet.mode === 'export';
-  openSheet(`<p style="margin:0 0 4px;font-weight:800;font-size:20px">${exp ? 'Cifrar copia' : 'Abrir copia cifrada'}</p>
+  openSheet(`<p class="big" style="margin-bottom:4px">${exp ? 'Cifrar copia' : 'Abrir copia cifrada'}</p>
   <p class="sub" style="margin-bottom:12px">${exp ? 'Elige una contraseña de al menos 12 caracteres. Si la pierdes, la copia no se puede recuperar.' : 'Escribe la contraseña con la que la cifraste.'}</p>
   <form id="passform" autocomplete="on"><input type="text" name="username" value="Entreno" autocomplete="username" hidden>
   <input class="pw" id="pw1" type="password" autocomplete="${exp ? 'new-password' : 'current-password'}" maxlength="256" required placeholder="Contraseña" aria-label="Contraseña">
   ${exp ? '<input class="pw" id="pw2" type="password" autocomplete="new-password" maxlength="256" required placeholder="Repite la contraseña" aria-label="Repite la contraseña">' : ''}
-  ${msg ? `<p class="hurt" style="margin:8px 0 0;font-size:15px">${esc(msg)}</p>` : ''}
+  ${msg ? `<p class="hurt" style="margin:8px 0 0;font-size:.88rem">${esc(msg)}</p>` : ''}
   <div style="display:flex;gap:8px;margin-top:16px"><button class="btn main" style="flex:1" type="submit">${exp ? 'Cifrar y exportar' : 'Abrir'}</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`);
   setTimeout(() => { const f = $('#pw1'); if (f) f.focus(); }, 50);
 }
 function wipeSheet() {
-  openSheet(`<p style="margin:0 0 4px;font-weight:800;font-size:20px">Borrar todos tus datos</p>
+  openSheet(`<p class="big" style="margin-bottom:4px">Borrar todos tus datos</p>
   <p class="sub" style="margin-bottom:14px">Se borran tu rutina, tus ${mem.sets.size} series, tus pesos y tus molestias de este dispositivo. No se puede deshacer. Si quieres conservarlos, exporta antes una copia.</p>
   <div style="display:flex;gap:8px"><button class="btn" style="flex:1;background:var(--hurt);border-color:var(--hurt);color:#0B0B0B" data-a="wipeok">Borrar todo</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
 }
@@ -346,7 +400,7 @@ async function importText(text, pass) {
   if (!profile && !R) fail('no incluye rutina');
   if (profile) { R = profile; await put('meta', { id: 'profile', data: R }); }
   for (const k of ['sessions', 'sets', 'pain', 'body']) if (data[k].length) await putMany(k, data[k]);
-  S.pendingImport = null; if (!$('#sheet').hidden) { $('#sheet').hidden = true; S.sheet = null; }
+  S.pendingImport = null; dismissSheet();
   toast('Datos importados en este dispositivo.'); render();
 }
 const backup = () => ({ version: 1, exported: new Date().toISOString(), profile: R, sessions: all('sessions'), sets: all('sets'), pain: all('pain'), body: all('body') });
@@ -395,15 +449,18 @@ function vProgreso() {
   return `<div class="hd"><div><h1>Progreso</h1><p class="sub">1RM estimado por ejercicio. ${recs ? recs + (recs === 1 ? ' récord' : ' récords') + ' en las últimas 4 semanas.' : ''}</p></div></div>` + body;
 }
 function vEjercicio(n) {
-  const h = history(n, '9999'), pts = h.map(x => { let b = null; x.sets.forEach(s => { if (!b || e1(+s.kg, +s.reps) > e1(+b.kg, +b.reps)) b = s; }); return { d: x.date, y: bestE1(x.sets), set: b ? fmtSet(b, false) : '' }; }).filter(p => p.y);
+  const M = S.metric || 'e1', h = history(n, '9999'), all1 = h.map(x => { let b = null; x.sets.forEach(s => { if (!b || e1(+s.kg, +s.reps) > e1(+b.kg, +b.reps)) b = s; }); return { d: x.date, y: bestE1(x.sets), set: b ? fmtSet(b, false) : '' }; }).filter(p => p.y);
+  const pts = all1;
+  const mpts = h.map(x => ({ d: x.date, y: M === 'max' ? Math.max(0, ...x.sets.map(s => +s.kg || 0)) : M === 'vol' ? x.sets.reduce((a, s) => a + (+s.kg || 0) * s.reps, 0) : bestE1(x.sets), set: M === 'vol' ? x.sets.length + ' series' : (all1.find(p => p.d === x.date) || {}).set })).filter(p => p.y);
   let best = 0, bestD = null; const recs = new Set(); pts.forEach(p => { if (p.y > best + .01) { if (best) recs.add(p.d); best = p.y; bestD = p.d; } });
   const last = pts[pts.length - 1];
   const list = h.slice().reverse().map(x => `<div class="row"><div class="g"><b>${esc(cap(fdate(x.date)))}${recs.has(x.date) ? ' <span class="tag recc">Récord</span>' : ''}</b><small class="n">${esc(setsTxt(x.sets))}</small></div><span class="v n">${bestE1(x.sets) ? nf(bestE1(x.sets), 0) + '<small> kg</small>' : ''}</span></div>`).join('');
-  S.chart = pts.length > 1 ? { pts, unit: 'kg', recs: true, label: '1RM estimado por sesión' } : null;
+  const ML = { e1: '1RM estimado', max: 'Peso máximo', vol: 'Volumen' };
+  S.chart = mpts.length > 1 ? { pts: mpts, unit: 'kg', recs: M !== 'vol', label: ML[M] + ' por sesión' } : null;
   const stat = (l, v, s2) => `<div><span>${l}</span><b class="n">${v}</b><small>${s2}</small></div>`;
-  return `<div class="hd"><div><button class="link back" data-a="closeex">Progreso</button><h1 style="font-size:28px">${esc(n)}</h1></div></div>
+  return `<div class="hd"><div><button class="link back" data-a="closeex" aria-label="Volver a Progreso">Progreso</button><h1 style="font-size:1.65rem">${esc(n)}</h1></div></div>
   ${pts.length ? `<section class="card stats">${stat('Mejor 1RM', nf(best, 0) + '<small> kg</small>', esc(fdate(bestD, { day: 'numeric', month: 'short' })))}${stat('Último', nf(last.y, 0) + '<small> kg</small>', esc(last.set))}${stat('Sesiones', h.length, recs.size + (recs.size === 1 ? ' récord' : ' récords'))}</section>` : ''}
-  ${S.chart ? '<section class="card"><p class="lbl">1RM estimado por sesión. Toca la gráfica para ver cada día.</p><div class="chart" id="chart"></div></section>' : ''}<h2 class="sec">Sesiones</h2><section class="card">${list}</section>`;
+  ${S.chart ? `<section class="card"><div class="seg c3" style="margin-top:14px">${Object.entries(ML).map(([k, l]) => `<button class="btn${M === k ? ' on' : ''}" data-a="metric" data-v="${k}" aria-pressed="${M === k}">${l}</button>`).join('')}</div><div class="chart" id="chart"></div></section>` : ''}<h2 class="sec">Sesiones</h2><section class="card">${list}</section>`;
 }
 function drawChart() {
   const el = $('#chart'), C = S.chart; if (!el || !C || C.pts.length < 2) return; const pts = C.pts, U = C.unit;
@@ -449,7 +506,7 @@ function vCuerpo() {
     return `<div class="row"><div class="g"><b>${esc(cap(z))}</b><small>${p ? 'Última, el ' + esc(fdate(p.date, { day: 'numeric', month: 'short' })) : 'Sin registros'}</small></div>${p ? `<span class="v n${p.v >= 3 ? ' hurt' : ''}">${p.v}<small> de 10</small></span>` : ''}</div>`; });
   const theme = (() => { try { return localStorage.getItem('theme') || 'dark'; } catch { return 'dark'; } })();
   return `<div class="hd"><div><h1>Cuerpo</h1><p class="sub">${goal ? (left > 0.05 ? 'Te faltan ' + nf(left, 1) + ' kg para llegar a ' + nf(goal, 1) + ' kg.' : 'Has llegado a tu objetivo de ' + nf(goal, 1) + ' kg.') : 'Peso, molestias y tus datos.'}</p></div></div>
-  <section class="card"><p class="lbl">Peso de hoy${last ? ', el último fue el ' + esc(fdate(last.date, { day: 'numeric', month: 'short' })) : ''}</p>
+  <section class="card pad"><p class="lbl" style="margin-top:0">Peso de hoy${last ? ', el último fue el ' + esc(fdate(last.date, { day: 'numeric', month: 'short' })) : ''}</p>
     <div class="step"><button class="btn" data-a="kgd" data-d="-0.1" aria-label="Menos 100 gramos">−</button><div><b>${nf(val, 1)}</b><small>kg</small></div><button class="btn" data-a="kgd" data-d="0.1" aria-label="Más 100 gramos">+</button></div>
     <button class="btn main wide" data-a="savekg">Guardar peso</button></section>
   ${S.chart ? `<section class="card"><p class="lbl">Evolución${goal ? '. La línea discontinua es tu objetivo.' : ''}</p><div class="chart" id="chart"></div></section>` : ''}
@@ -457,16 +514,15 @@ function vCuerpo() {
   ${pains.length ? `<h2 class="sec">Molestias</h2><section class="card">${pains.join('')}</section>` : ''}
   <h2 class="sec">Ajustes</h2>
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
-  <section class="card"><p class="big">Tus datos</p><p class="sub" style="margin:2px 0 14px"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo.</p>
-    <div style="display:grid;gap:8px"><button class="btn main wide" data-a="expenc">Exportar copia cifrada</button><button class="btn wide" data-a="expjson">Exportar copia sin cifrar</button><button class="btn wide" data-a="expcsv">Exportar para Hevy</button><label class="btn wide" style="display:grid;place-items:center">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></div>
-    <p class="sub" style="margin-top:12px">La app no tiene servidor: nada sale de aquí salvo las copias que exportes tú. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p></section>
-  <button class="btn wide danger" data-a="wipe">Borrar mis datos</button>`;
+  <h2 class="sec">Tus datos</h2><section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
+    <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. La app no tiene servidor: nada sale de aquí salvo las copias que exportes tú. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
+  <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>`;
 }
 function applyTheme() {
   let t = 'dark'; try { t = localStorage.getItem('theme') || 'dark'; } catch {}
   if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#EEF0F5' : '#0B0B0B';
+  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#F2F2F7' : '#000000';
 }
 async function share(name, text, type) {
   const file = new File([text], name, { type });
@@ -488,27 +544,61 @@ function strongCSV() {
 /* ================= primer uso ================= */
 function vStart() {
   return `<div class="hd"><div><h1>Entreno</h1><p class="sub">Registro de gimnasio que funciona sin conexión</p></div></div>
-  <section class="card"><p style="margin:0 0 8px;font-weight:700">Tus datos son solo tuyos</p><p class="sub" style="margin:0">Rutina, series, peso y molestias se guardan únicamente en este dispositivo. La app no tiene servidor ni cuentas y no envía nada a ningún sitio. Para hacer una copia, usa Exportar en la pestaña Cuerpo.</p></section>
-  <section class="card" style="display:grid;gap:8px"><label class="btn main wide" style="display:grid;place-items:center">Importar mi archivo (JSON)<input type="file" accept="application/json,.json" id="imp" hidden></label>
+  <section class="card pad"><p class="big" style="margin-bottom:6px">Tus datos son solo tuyos</p><p class="sub" style="margin:0">Rutina, series, peso y molestias se guardan únicamente en este dispositivo. La app no tiene servidor ni cuentas y no envía nada a ningún sitio. Para hacer una copia, usa Exportar en la pestaña Cuerpo.</p></section>
+  <section style="display:grid;gap:8px"><label class="btn main wide" style="display:grid;place-items:center">Importar mi archivo (JSON)<input type="file" accept="application/json,.json" id="imp" hidden></label>
   <button class="btn wide" data-a="template">Empezar con la plantilla PPL de 5 días</button></section>`;
 }
+
+/* ================= navegación ================= */
+let tabAnim = null, tabX = null;
+function moveTab() {
+  const ind = $('#tab-ind'), b = document.querySelector('#tabs button[aria-current=page]'); if (!b || $('#tabs').hidden) return;
+  const to = b.offsetLeft - 4; ind.style.width = b.offsetWidth + 'px';
+  if (tabX == null) { tabX = to; ind.style.transform = `translateX(${to}px)`; return; }
+  if (tabAnim) tabAnim.stop();
+  tabAnim = spring({ from: tabX, to, response: .35, damping: 1, onUpdate: x => { tabX = x; ind.style.transform = `translateX(${x}px)`; } });
+}
+function updateBar() {
+  const bar = $('#bar'), h = $('#view h1'); if (!h) { bar.style.opacity = 0; return; }
+  const top = (parseFloat(getComputedStyle(bar).height) || 44), r = h.getBoundingClientRect();
+  const p = Math.max(0, Math.min(1, (top - r.bottom + 12) / 16));
+  bar.style.opacity = p; bar.style.pointerEvents = p > .5 ? 'auto' : 'none'; bar.setAttribute('aria-hidden', p > .5 ? 'false' : 'true');
+}
+addEventListener('scroll', updateBar, { passive: true });
+let viewAnim = null;
+function setViewX(x) { const v = $('#view'), W = innerWidth; v.style.transform = x ? `translate3d(${x}px,0,0)` : ''; v.style.opacity = x > 0 ? 1 - Math.min(.6, x / W) : 1; }
+function slideView(f, v = 0) { if (viewAnim) viewAnim.stop(); viewAnim = spring({ from: innerWidth * f, to: 0, v, response: .38, damping: 1, onUpdate: setViewX }); }
+// Volver deslizando desde el borde izquierdo en la ficha de un ejercicio
+(() => { let d = null; const view = $('#view');
+  view.addEventListener('pointerdown', e => { if (!(S.tab === 'progreso' && S.ex) || e.clientX > 28) return; d = { x0: e.clientX, y0: e.clientY, hist: [[e.timeStamp, e.clientX]], on: false, id: e.pointerId }; });
+  view.addEventListener('pointermove', e => { if (!d) return; const dx = e.clientX - d.x0;
+    if (!d.on) { if (Math.abs(e.clientY - d.y0) > 12 && Math.abs(dx) < 10) { d = null; return; } if (dx < 10) return; d.on = true; view.setPointerCapture(d.id); if (viewAnim) viewAnim.stop(); }
+    setViewX(Math.max(0, dx)); d.hist.push([e.timeStamp, e.clientX]); if (d.hist.length > 6) d.hist.shift(); });
+  const end = () => { if (!d) return; const g = d; d = null; if (!g.on) return; SH.moved = true; setTimeout(() => { SH.moved = false; }, 60);
+    const x = g.hist[g.hist.length - 1][1] - g.x0, v = velocity(g.hist), W = innerWidth;
+    if (x + project(v) > W / 2) viewAnim = spring({ from: x, to: W, v, response: .3, damping: 1, onUpdate: setViewX, onDone: () => { S.ex = ''; render(); slideView(-.3); } });
+    else viewAnim = spring({ from: x, to: 0, v, response: .3, damping: .85, onUpdate: setViewX }); };
+  view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
+})();
+document.addEventListener('touchstart', () => {}, { passive: true }); // activa :active en Safari para la respuesta al toque
 
 /* ================= render y eventos ================= */
 function render() {
   $('#tabs').hidden = !R;
-  if (!R) { $('#view').innerHTML = vStart(); return; }
+  if (!R) { $('#view').innerHTML = vStart(); updateBar(); return; }
   const v = S.tab === 'semana' ? vSemana : S.tab === 'progreso' ? vProgreso : S.tab === 'cuerpo' ? vCuerpo : vHoy;
   S.chart = null; $('#view').innerHTML = v();
   document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (S.tab === 'progreso' || S.tab === 'cuerpo') drawChart();
-  renderDock();
+  const h1 = $('#view h1'); $('#bar').innerHTML = (S.tab === 'progreso' && S.ex ? '<button class="link" data-a="closeex">Progreso</button>' : '') + `<b>${h1 ? esc(h1.textContent) : ''}</b>`;
+  renderDock(); moveTab(); updateBar();
 }
 function refresh() { const a = document.activeElement; if (a && a.id === 'nota') return; render(); }
-function logSet(i, j) {
+function logSet(i, j, ask) {
   const P = plan(S.date), x = P.items.find(it => it.i === i), ex = x.ex;
   const reps = x.p.reps[j] ?? x.p.reps[x.p.reps.length - 1] ?? (ex.lo || 10);
   const st = { id: null, name: x.name, order: j + 1, kg: x.p.kg ?? 0, reps, rir: rirFor(ex, P.w), inc: ex.inc || 2.5, unit: ex.unit, rest: ex.rest, bw: ex.inc === 0 && !(x.p.kg > 0) };
-  if (x.p.kg == null) { st.kg = 20; S.sheet = { kind: 'edit', ...st }; return editSheet(); }
+  if (x.p.kg == null || ask) { if (x.p.kg == null) st.kg = 20; S.sheet = { kind: 'edit', ...st }; return editSheet(); }
   saveSet(st);
 }
 async function saveSet(st) {
@@ -522,18 +612,20 @@ async function saveSet(st) {
 }
 document.addEventListener('click', async e => {
   const tb = e.target.closest('#tabs button'); if (tb) { S.tab = tb.dataset.tab; S.ex = ''; render(); scrollTo(0, 0); return; }
-  if (e.target.id === 'sheet') return closeSheet();
+  if (SH.moved) return;
+  if (e.target.id === 'scrim') return closeSheet();
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, st = S.sheet;
   switch (a) {
-    case 'log': logSet(+b.dataset.i, +b.dataset.j); break;
+    case 'log': logSet(+b.dataset.i, +b.dataset.j, !!b.dataset.new); break;
+    case 'logedit': logSet(+b.dataset.i, +b.dataset.j, true); break;
     case 'open': S.open = +b.dataset.i; S.focus = +b.dataset.i; render(); break;
     case 'edit': { const x = mem.sets.get(b.dataset.id); const P = plan(S.date); const it = P && P.items.find(i => i.name === x.ex); const ex = it ? it.ex : { inc: 2.5, unit: 'reps', rest: 90 };
       S.sheet = { kind: 'edit', id: x.id, name: x.ex, order: x.order, kg: +x.kg, reps: x.reps, rir: x.rir, inc: ex.inc || 2.5, unit: ex.unit, rest: ex.rest, bw: ex.inc === 0 && !(x.kg > 0) }; editSheet(); break; }
     case 'sk': st.kg = Math.min(1000, Math.max(0, Math.round((st.kg + st.inc * +b.dataset.d) * 100) / 100)); editSheet(); break;
     case 'sr': st.reps = Math.min(st.unit === 's' ? 3600 : 200, Math.max(1, st.reps + (st.unit === 's' ? 5 : 1) * +b.dataset.d)); editSheet(); break;
     case 'srir': st.rir = +b.dataset.v; editSheet(); break;
-    case 'ssave': { const copy = { ...st }; $('#sheet').hidden = true; S.sheet = null; await saveSet(copy); break; }
+    case 'ssave': { const copy = { ...st }; dismissSheet(); await saveSet(copy); break; }
     case 'sdel': await del('sets', st.id); closeSheet(); break;
     case 'sclose': closeSheet(); break;
     case 'alt': { const s = ensureSession(S.date, codeFor(S.date)); s.alt = s.alt || {}; s.alt[b.dataset.i] = !s.alt[b.dataset.i]; await put('sessions', s); render(); break; }
@@ -552,8 +644,9 @@ document.addEventListener('click', async e => {
     case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); } break;
     case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.beeped = false; renderDock(); } break;
     case 'rest-x': stopRest(); break;
-    case 'openex': S.ex = b.dataset.n; render(); scrollTo(0, 0); break;
-    case 'closeex': S.ex = ''; render(); break;
+    case 'openex': S.ex = b.dataset.n; S.metric = 'e1'; render(); scrollTo(0, 0); slideView(1); break;
+    case 'closeex': S.ex = ''; render(); slideView(-.3); break;
+    case 'metric': S.metric = b.dataset.v; render(); break;
     case 'kgd': { const bs = all('body').sort((x, y) => x.date < y.date ? -1 : 1); S.kg = Math.min(400, Math.max(20, Math.round(((S.kg ?? (bs.length ? bs[bs.length - 1].kg : 70)) + +b.dataset.d) * 10) / 10)); render(); break; }
     case 'savekg': { const bs = all('body').sort((x, y) => x.date < y.date ? -1 : 1); const kg = S.kg ?? (bs.length ? bs[bs.length - 1].kg : null); if (kg) { await put('body', { id: today(), date: today(), kg }); S.kg = null; toast('Peso guardado.'); render(); } break; }
     case 'theme': try { localStorage.setItem('theme', b.dataset.v); } catch {} applyTheme(); render(); break;
@@ -587,7 +680,7 @@ document.addEventListener('submit', async e => {
     try { await importText(S.pendingImport, p1); } catch (err) { passSheet(err.message || 'No se pudo abrir.'); }
   }
 });
-let wasW = innerWidth; new ResizeObserver(() => { if (innerWidth !== wasW) { wasW = innerWidth; drawChart(); } }).observe(document.body);
+let wasW = innerWidth; new ResizeObserver(() => { if (innerWidth !== wasW) { wasW = innerWidth; drawChart(); tabX = null; moveTab(); } }).observe(document.body);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.date !== today() && !S.sheet) S.date = today(); tick(); refresh(); } });
 
 /* ================= arranque ================= */
