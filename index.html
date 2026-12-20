@@ -219,6 +219,49 @@ button.row::after{content:"";flex:none;width:7px;height:7px;border:solid var(--t
 .foot{margin:-12px 16px 8px;font-size:.76rem}
 main{touch-action:pan-y}
 
+/* Semana: objetivo, racha y días */
+.card.week{padding:14px 16px 16px}
+.wtop{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.wtop b{display:block;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;font-size:1.75rem;font-weight:700;line-height:1.1}
+.wtop b small{font-size:.88rem;font-weight:500;color:var(--sec)}
+.wtop span{display:block;font-size:.82rem;color:var(--sec)}
+.wtop .st{text-align:right}
+.wtop .st b{color:var(--rec)}
+.wds{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:14px}
+.wd{display:grid;justify-items:center;gap:6px}
+.wd small{font-size:.7rem;font-weight:600;color:var(--sec)}
+.wd i{width:100%;max-width:2.4rem;aspect-ratio:1;border-radius:50%;background:var(--fill)}
+.wd.plan i{box-shadow:inset 0 0 0 1.5px var(--track);background:none}
+.wd.did i{background:var(--acc)}
+.wd.now small{color:var(--acc)}
+.wd.now i{outline:2px solid var(--acc);outline-offset:2px}
+/* Resumen al terminar */
+.sum .sumg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.sumg span{display:block;font-size:.76rem;color:var(--sec)}
+.sumg b{display:block;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;font-size:1.5rem;font-weight:700}
+.sumg b small{font-size:.76rem;font-weight:500;color:var(--sec)}
+.cmp{margin:12px 0 0;font-size:.88rem;color:var(--sec)}
+.cmp span{font-weight:600}
+.sum .row{padding:8px 0;min-height:44px}
+/* Movilidad: filas que se marcan */
+.row.mob .tick{flex:none;width:1.6rem;height:1.6rem;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--track);display:grid;place-items:center}
+.row.mob.ok .tick{background:var(--done);box-shadow:none}
+.row.mob.ok .tick::after{content:"";width:9px;height:5px;border:solid var(--ondone);border-width:0 0 2px 2px;transform:translate(0,-1px) rotate(-45deg)}
+.row.mob.ok b{color:var(--sec)}
+button.row.mob::after{display:none}
+/* Mapa de constancia */
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px}
+.heat i{aspect-ratio:1;border-radius:3px;background:var(--fill)}
+.heat i.on{background:var(--acc)}
+.heat i.fut{background:none}
+.heatx{display:flex;justify-content:space-between;font-size:.7rem;color:var(--ter);margin-top:6px}
+/* Repetir la serie anterior */
+.sr button.prev{text-align:left;color:var(--acc);font-size:.82rem;min-height:38px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Barra del descanso que se vacía */
+#dock{overflow:hidden}
+#dock .rp{position:absolute;left:0;right:0;bottom:0;height:3px;background:transparent}
+#dock .rp i{display:block;height:100%;background:var(--rest);transform-origin:left;transition:transform .25s linear}
+
 /* Accesibilidad: menos movimiento, menos transparencia, más contraste */
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
 @media (prefers-reduced-transparency:reduce){#tabs,#dock,#bar{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}}

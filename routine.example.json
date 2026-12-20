@@ -483,5 +483,26 @@
  },
  "zones": [],
  "mobilityDays": [],
- "goalKg": null
+ "goalKg": null,
+ "weeklyGoal": 5,
+ "mobility": [
+  {
+   "name": "Movilidad articular",
+   "mins": 5,
+   "detail": "Cuello, hombros, cadera, rodillas y tobillos, 30 s cada una",
+   "items": []
+  },
+  {
+   "name": "Movilidad dinámica",
+   "mins": 8,
+   "detail": "Cat–cow, rotación torácica y sentadilla profunda, 2 rondas",
+   "items": []
+  },
+  {
+   "name": "Estiramientos",
+   "mins": 7,
+   "detail": "Pecho, isquios, cuádriceps, glúteo y gemelo, 30–60 s",
+   "items": []
+  }
+ ]
 }

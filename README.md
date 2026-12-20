@@ -7,6 +7,16 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Progreso:** 1RM estimado (Epley) por ejercicio, récords y ejercicios estancados.
 - **Cuerpo:** peso corporal, historial de molestias y gestión de tus datos.
 
+## Para que apetezca abrirla
+
+- **Semana y racha:** tu objetivo de entrenos por semana con los siete días a la vista y las semanas seguidas que lo cumples.
+- **Repite lo de la última vez:** toca la columna Anterior y la serie se apunta con esos mismos kilos y repeticiones.
+- **Resumen al terminar:** duración, volumen, series, récords del día y comparación con la última sesión del mismo tipo.
+- **Descanso con barra:** el temporizador se vacía a la vista y suena al terminar.
+- **Días de movilidad:** bloques que vas marcando en los días sin pesas.
+- **Constancia:** mapa de las últimas 18 semanas en Progreso e historial de sesiones en Semana.
+- **Rutina fija o por ciclos:** con `"cycle": false` en el perfil se usan siempre tus series; sin él, un ciclo de 4 semanas con descarga.
+
 ## Privacidad
 
 | Qué | Dónde está |
