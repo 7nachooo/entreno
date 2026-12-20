@@ -110,6 +110,7 @@ h2.sec{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:28px 2px 12px
 .chart text.lab{fill:var(--ink);font-weight:800;font-size:13px}
 .tip{position:absolute;top:0;display:grid;gap:2px;background:var(--solid);border:1px solid var(--edge);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--sec);pointer-events:none;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);white-space:nowrap}
 .tip b{color:var(--ink);font-size:17px;font-weight:800}
+.tip[hidden]{display:none}
 #hit{touch-action:pan-y;cursor:crosshair}
 #sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
 #sheet[hidden]{display:none}
@@ -136,6 +137,31 @@ h2.sec{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:28px 2px 12px
 .cyc div b{display:block;color:var(--ink);font-size:15px}
 .cyc div.on{background:var(--klein);border-color:var(--klein);color:#C9D5FF}
 .cyc div.on b{color:#F2EEEA}
+.big{margin:0;font-weight:800;font-size:20px;letter-spacing:-.01em}
+.row .v{flex:none;text-align:right;font-weight:800;font-size:20px;white-space:nowrap;line-height:1.15}
+.row .v small,.stats b small,.row .v small{display:inline;font-size:13px;font-weight:700;color:var(--sec)}
+.row .v>small:not(:first-child){display:block;font-size:13px;font-weight:700}
+.row .v>small.ok{color:var(--done)}.row .v>small.hurt{color:var(--hurt)}.row .v>small.recc{color:var(--rec)}
+.row .v.hurt{color:var(--hurt)}
+button.row{width:100%;text-align:left;color:var(--ink)}
+.row.today b{color:var(--acc)}
+.spark{flex:none}
+@media (max-width:370px){.spark{display:none}}
+.tag{font-size:13px;font-weight:700;margin-left:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stats div{display:grid;gap:2px}
+.stats span{font-size:13px;color:var(--sec)}
+.stats b{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.stats small{font-size:13px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.link.back{min-height:32px;font-size:15px;padding:0;margin-bottom:4px}
+.chart text.goal{fill:var(--done);font-weight:700}
+.seg.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bars div{grid-template-columns:8.5em minmax(0,1fr) 4.5em}
+.bars .m{text-align:left;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn.pick{text-align:left;padding:10px 16px;margin-bottom:8px}
+.btn.pick small{display:block;font-weight:500;font-size:13px;opacity:.75}
+.btn.danger{color:var(--hurt);margin-top:6px}
+#view>h2.sec:first-of-type{margin-top:8px}
 </style>
 
 <div id="dock" hidden></div>
