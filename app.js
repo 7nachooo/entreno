@@ -35,6 +35,22 @@ const fail = what => { throw new Error('Archivo no válido: ' + what); };
 const strList = (a, max = 20) => Array.isArray(a) ? a.filter(x => isStr(x, 80)).slice(0, max) : [];
 const strMap = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o).slice(0, 40)) if (isStr(k, 80) && isStr(v, 200) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype') out[k] = v; return out; };
 const opt = (v, ok, dflt = null) => (v === undefined || v === null) ? dflt : ok(v) ? v : fail('valor fuera de rango');
+// Técnica por ejercicio: pasos de texto y un enlace https a su vídeo
+const isHttps = v => { if (!isStr(v, 300)) return false; try { return new URL(v).protocol === 'https:'; } catch { return false; } };
+function cleanHowto(o) {
+  const out = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+  for (const [k, v] of Object.entries(o).slice(0, 80)) {
+    if (!isStr(k, 80) || ['__proto__', 'constructor', 'prototype'].includes(k) || !v || typeof v !== 'object') continue;
+    const steps = Array.isArray(v.steps) ? v.steps.filter(x => isStr(x, 220)).slice(0, 8) : [];
+    if (steps.length || isHttps(v.video)) out[k] = { steps, video: isHttps(v.video) ? v.video : null };
+  }
+  return out;
+}
+const howOf = name => (R && R.howto && Object.hasOwn(R.howto, name)) ? R.howto[name] : null;
+function howHtml(name) {
+  const h = howOf(name); if (!h) return '';
+  return `${h.steps.length ? `<ol class="how">${h.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${h.video ? `<a class="btn wide howv" href="${esc(h.video)}" target="_blank" rel="noopener noreferrer">Ver el vídeo de la técnica</a>` : ''}`;
+}
 function cleanProfile(p) {
   if (!p || typeof p !== 'object') fail('perfil');
   const sessions = {};
@@ -56,6 +72,7 @@ function cleanProfile(p) {
   });
   return { cycleStart: opt(p.cycleStart, isDate, ymd(new Date())), byWeekday, sessions, zones,
     mobilityDays: (Array.isArray(p.mobilityDays) ? p.mobilityDays : []).filter(v => isNum(v, 0, 6) && Number.isInteger(v)),
+    howto: cleanHowto(p.howto),
     goalKg: opt(p.goalKg, v => isNum(v, 30, 300), null), cycle: p.cycle !== false,
     weeklyGoal: opt(p.weeklyGoal, v => isNum(v, 1, 7) && Number.isInteger(v), Object.keys(byWeekday).length || 3),
     mobility: (Array.isArray(p.mobility) ? p.mobility : []).slice(0, 8).filter(b => b && isStr(b.name, 60)).map(b => ({ name: b.name, mins: opt(b.mins, v => isNum(v, 1, 60), 5), detail: opt(b.detail, v => isStr(v, 200), ''), items: strList(b.items, 12) })) };
@@ -337,8 +354,9 @@ function exCard(P, x, k, isCur) {
   }).join('');
   const dots = `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span>Serie</span><span>Anterior</span><span>${isS ? '' : 'kg'}</span><span>${isS ? 's' : 'Reps'}</span><span></span></div>${rows}</div>
   <button class="list-btn add" data-a="log" data-i="${x.i}" data-j="${count}" data-new="1">Añadir serie</button>`;
+  const howB = howOf(name) ? `<button class="howb" data-a="how" data-n="${esc(name)}">Cómo se hace</button>` : '';
   return `<section class="card ex${isCur ? ' cur' : ''}"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
-  <div class="target">${target}</div>${last}${warm}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${dots}</section>`;
+  <div class="target">${target}</div>${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${dots}</section>`;
 }
 
 /* ================= hoja inferior ================= */
@@ -382,6 +400,7 @@ function painSheet() {
   ${ZN().map(z => `<p class="lbl" style="margin-top:14px">${esc(z[0].toUpperCase() + z.slice(1))}</p><div class="seg c6">${[0, 1, 2, 3, 5, 7].map(v => `<button class="btn${vals[z] === v ? ' on' : ''} n" data-a="pv" data-z="${esc(z)}" data-v="${v}" style="${vals[z] === v && v >= 3 ? 'background:var(--hurt);color:#FFF' : ''}">${v}</button>`).join('')}</div>`).join('')}
   <div style="display:flex;gap:8px;margin-top:18px"><button class="btn main" style="flex:1" data-a="psave">Empezar</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
 }
+function howSheet(name) { openSheet(`<p class="big" style="margin-bottom:2px">${esc(name)}</p><p class="sub" style="margin:0 0 6px">Cómo se hace</p>${howHtml(name)}<button class="btn wide" style="margin-top:8px" data-a="sclose">Cerrar</button>`); }
 function pickSheet() {
   const cur = codeFor(S.date);
   openSheet(`<p class="big" style="margin-bottom:12px">¿Qué sesión haces hoy?</p>
@@ -488,7 +507,7 @@ function vEjercicio(n) {
   const stat = (l, v, s2) => `<div><span>${l}</span><b class="n">${v}</b><small>${s2}</small></div>`;
   return `<div class="hd"><div><button class="link back" data-a="closeex" aria-label="Volver a Progreso">Progreso</button><h1 style="font-size:1.65rem">${esc(n)}</h1></div></div>
   ${pts.length ? `<section class="card stats">${stat('Mejor 1RM', nf(best, 0) + '<small> kg</small>', esc(fdate(bestD, { day: 'numeric', month: 'short' })))}${stat('Último', nf(last.y, 0) + '<small> kg</small>', esc(last.set))}${stat('Sesiones', h.length, recs.size + (recs.size === 1 ? ' récord' : ' récords'))}</section>` : ''}
-  ${S.chart ? `<section class="card"><div class="seg c3" style="margin-top:14px">${Object.entries(ML).map(([k, l]) => `<button class="btn${M === k ? ' on' : ''}" data-a="metric" data-v="${k}" aria-pressed="${M === k}">${l}</button>`).join('')}</div><div class="chart" id="chart"></div></section>` : ''}<h2 class="sec">Sesiones</h2><section class="card">${list}</section>`;
+  ${S.chart ? `<section class="card"><div class="seg c3" style="margin-top:14px">${Object.entries(ML).map(([k, l]) => `<button class="btn${M === k ? ' on' : ''}" data-a="metric" data-v="${k}" aria-pressed="${M === k}">${l}</button>`).join('')}</div><div class="chart" id="chart"></div></section>` : ''}${howOf(n) ? `<h2 class="sec">Cómo se hace</h2><section class="card pad">${howHtml(n)}</section>` : ''}<h2 class="sec">Sesiones</h2><section class="card">${list}</section>`;
 }
 function drawChart() {
   const el = $('#chart'), C = S.chart; if (!el || !C || C.pts.length < 2) return; const pts = C.pts, U = C.unit;
@@ -702,6 +721,7 @@ document.addEventListener('click', async e => {
     case 'openex': S.ex = b.dataset.n; S.metric = 'e1'; render(); scrollTo(0, 0); slideView(1); break;
     case 'closeex': S.ex = ''; render(); slideView(-.3); break;
     case 'metric': S.metric = b.dataset.v; render(); break;
+    case 'how': S.sheet = { kind: 'how' }; howSheet(b.dataset.n); break;
     case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; await put('sessions', s); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
     case 'unfinish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = false; await put('sessions', s); render(); break; }
     case 'mob': { const s = ensureSession(S.date, codeFor(S.date)), k = +b.dataset.k; s.mob = (s.mob || []).includes(k) ? s.mob.filter(v => v !== k) : [...(s.mob || []), k]; await put('sessions', s); render(); break; }

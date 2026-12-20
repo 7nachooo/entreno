@@ -262,6 +262,12 @@ button.row.mob::after{display:none}
 #dock .rp{position:absolute;left:0;right:0;bottom:0;height:3px;background:transparent}
 #dock .rp i{display:block;height:100%;background:var(--rest);transform-origin:left;transition:transform .25s linear}
 
+/* Técnica */
+.howb{display:block;margin-top:10px;color:var(--acc);font-size:.88rem;font-weight:500;min-height:32px}
+ol.how{margin:6px 0 14px;padding:0 0 0 1.3rem;display:grid;gap:8px;font-size:.94rem;line-height:1.4}
+ol.how li::marker{color:var(--sec);font-variant-numeric:tabular-nums}
+.btn.howv{display:grid;place-items:center;text-decoration:none}
+
 /* Accesibilidad: menos movimiento, menos transparencia, más contraste */
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
 @media (prefers-reduced-transparency:reduce){#tabs,#dock,#bar{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}}
