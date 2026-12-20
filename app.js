@@ -126,7 +126,7 @@ const S = { tab: 'hoy', date: today(), sheet: null, rest: null, ex: '', alt: {} 
 const cycleWeek = date => ((Math.floor(dayDiff(R.cycleStart, date) / 7) % 4) + 4) % 4;
 const setsFor = (ex, w) => { let n = ex.sets; if ((w === 1 || w === 2) && (ex.m === 'pecho' || ex.m === 'hombro lateral')) n++; if (w === 3) n = Math.ceil(n / 2); return n; };
 const rirFor = (ex, w) => w === 0 ? 2 : w === 1 ? 2 : w === 2 ? (ex.rest >= 150 ? 1 : 0) : 3;
-const rirTxt = w => ['RIR 2–3', 'RIR 2', 'RIR 1 en grandes · 0 en aislamiento', 'RIR 3 o más · mitad de series'][w];
+const rirTxt = w => ['Semana 1 de 4, base: RIR 2–3.', 'Semana 2 de 4, acumulación: RIR 2.', 'Semana 3 de 4, máximo: RIR 1 en básicos y 0 en aislamiento.', 'Semana de descarga: la mitad de las series, RIR 3 o más.'][w];
 const session = date => mem.sessions.get(date);
 function ensureSession(date, code) {
   let s = session(date);
@@ -164,17 +164,36 @@ const roundTo = (v, step) => Math.max(step, Math.round(v / step) * step);
 const lastPain = zone => { const p = all('pain').filter(x => x.zone === zone).sort((a, b) => a.date < b.date ? -1 : 1).pop(); return p; };
 const painToday = (date, zone) => all('pain').find(x => x.date === date && x.zone === zone);
 
-/* ================= descanso ================= */
+/* ================= barra "Ahora": siguiente serie o descanso ================= */
 let rT = 0, actx = null;
 function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .25); } catch {} }
-function startRest(sec) { S.rest = { end: Date.now() + sec * 1000, beeped: false }; $('#rest').hidden = false; document.body.classList.add('resting'); clearInterval(rT); rT = setInterval(tick, 250); tick(); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} }
-function stopRest() { S.rest = null; clearInterval(rT); $('#rest').hidden = true; document.body.classList.remove('resting'); }
+function startRest(sec) { S.rest = { end: Date.now() + sec * 1000, beeped: false }; clearInterval(rT); rT = setInterval(tick, 250); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} renderDock(); }
+function stopRest() { S.rest = null; clearInterval(rT); renderDock(); }
 function tick() {
   if (!S.rest) return; const left = Math.round((S.rest.end - Date.now()) / 1000);
   if (left <= 0 && !S.rest.beeped) { S.rest.beeped = true; beep(); }
   if (left <= -8) return stopRest();
-  const v = Math.max(0, left); $('#rest-t').textContent = Math.floor(v / 60) + ':' + pad(v % 60);
-  $('#rest-l').textContent = left <= 0 ? 'A por la siguiente serie' : 'Descanso'; $('#rest').classList.toggle('end', left <= 0);
+  const v = Math.max(0, left), t = $('#dock-t'), l = $('#dock-l');
+  if (!t) return renderDock();
+  t.textContent = Math.floor(v / 60) + ':' + pad(v % 60);
+  if (left <= 0 && !$('#dock').classList.contains('end')) renderDock();
+}
+function renderDock() {
+  const el = $('#dock'); let html = '', cls = '';
+  const P = R && S.tab === 'hoy' ? plan(S.date) : null, x = P ? current(P) : null, j = x ? freeSlot(x) : -1;
+  const nextTxt = x ? `${x.name}, serie ${j + 1} de ${x.n}` : '';
+  if (S.rest && R) {
+    const left = Math.round((S.rest.end - Date.now()) / 1000), v = Math.max(0, left);
+    cls = left <= 0 ? 'rest end' : 'rest';
+    html = `<div class="g"><small id="dock-l">${left <= 0 ? 'A por la siguiente' : 'Descanso'}${x ? '. Después: ' + esc(nextTxt) : ''}</small><b id="dock-t" class="n" aria-live="off">${Math.floor(v / 60)}:${pad(v % 60)}</b></div>
+      <button class="btn mini" data-a="rest-m" aria-label="Quitar 15 segundos">−15</button><button class="btn mini" data-a="rest-p" aria-label="Añadir 15 segundos">+15</button><button class="btn mini" data-a="rest-x">Saltar</button>`;
+  } else if (x) {
+    const ex = x.ex, isS = ex.unit === 's', reps = x.p.reps[j] ?? x.p.reps[x.p.reps.length - 1];
+    const big = isS ? reps + ' s' : x.p.kg == null ? reps + ' reps' : x.p.kg > 0 ? `${nf(x.p.kg, 2)} kg × ${reps}` : `${reps} reps`;
+    html = `<div class="g"><small>${esc(nextTxt)}</small><b class="n">${esc(big)}</b></div><button class="go" data-a="log" data-i="${x.i}" data-j="${j}">${x.p.kg == null ? 'Anotar' : 'Hecha'}</button>`;
+  }
+  el.className = cls; el.innerHTML = html; el.hidden = !html;
+  document.body.classList.toggle('docked', !!html);
 }
 
 /* ================= pantalla Hoy ================= */
@@ -198,27 +217,45 @@ function plan(date) {
   });
   return { code, ses, w, items, pains };
 }
+const freeSlot = x => { for (let j = 0; j < x.n; j++) if (!x.done.some(d => d.order === j + 1)) return j; return -1; };
+const fmtSet = (s, isS) => isS ? s.reps + ' s' : (s.kg ? nf(s.kg, 2) + '×' : '') + s.reps;
+function current(P) {
+  const items = P.items.filter(x => !x.skip);
+  return (S.focus != null && items.find(x => x.i === S.focus && freeSlot(x) >= 0)) || items.find(x => freeSlot(x) >= 0) || null;
+}
 function vHoy() {
   const date = S.date, P = plan(date), s = session(date), isToday = date === today();
-  const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(fdate(date, { weekday: 'long', day: 'numeric', month: 'long' }))}${P ? ' · ' + WEEK[P.w] + ' · ' + rirTxt(P.w) : ''}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
+  const day = fdate(date, { weekday: 'long', day: 'numeric', month: 'long' });
+  const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(day[0].toUpperCase() + day.slice(1))}${isToday ? '' : ' (no es hoy)'}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
   if (!P) {
     const dow = dt(date).getDay();
-    return head + `<section class="card"><p class="empty">${(R.mobilityDays || []).includes(dow) ? 'Hoy toca movilidad.' : 'Hoy no hay sesión en tu rutina.'} Si quieres entrenar igualmente, toca Cambiar.</p></section>`;
+    return head + `<section class="card"><p class="empty">${(R.mobilityDays || []).includes(dow) ? 'Hoy toca movilidad.' : 'Hoy no hay sesión en tu rutina.'} Para entrenar igualmente, toca Cambiar y elige una sesión.</p></section>`;
   }
   const needsCheck = ZN().some(z => !painToday(date, z)) && !(s && s.checked);
-  const check = needsCheck ? `<section class="card"><p class="lbl">Antes de empezar</p><p style="margin:0 0 12px;font-weight:700">¿Alguna molestia hoy?</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn main" data-a="nopain">Sin molestias</button><button class="btn" data-a="painsheet">Anotar molestia</button></div></section>` : '';
+  const check = needsCheck ? `<section class="card"><p style="margin:0 0 12px;font-weight:700">¿Alguna molestia antes de empezar?</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn main" data-a="nopain">Ninguna</button><button class="btn" data-a="painsheet">Anotar molestia</button></div></section>` : '';
   const planned = P.items.filter(x => !x.skip).reduce((a, x) => a + x.n, 0), done = P.items.reduce((a, x) => a + x.done.length, 0);
-  const sum = `<section class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lbl" style="margin:0">Series</span><b class="n">${done} de ${planned}</b></div><div class="prog"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div></section>`;
-  const cards = P.items.map((x, k) => exCard(P, x, k)).join('');
+  const prog = `<div class="wk"><p>${rirTxt(P.w)}</p><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p class="n"><b>${done}</b> de ${planned} series</p></div>`;
+  const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
+  const cards = P.items.map((x, k) => x.skip ? exCard(P, x, k) : x.i === show ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
+  const allDone = !cur && done > 0 ? `<section class="card"><p style="margin:0;font-weight:700" class="ok">Sesión completada: ${done} series.</p><p class="sub" style="margin:4px 0 0">Anota abajo la cinta y cómo te has sentido.</p></section>` : '';
   const c = s ? s.cinta : 0;
-  const tail = `<section class="card"><p class="lbl">Cinta inclinada</p><div class="seg c6">${[0, 10, 15, 20, 25, 30].map(m => `<button class="btn${s && s.cintaSet && c === m ? ' on' : ''}" data-a="cinta" data-v="${m}">${m}<small>min</small></button>`).join('')}</div></section>
-  <section class="card"><p class="lbl">Energía</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.energia === v ? ' on' : ''}" data-a="sens" data-k="energia" data-v="${v}">${v}</button>`).join('')}</div>
-  <p class="lbl" style="margin-top:14px">Sueño</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.sueno === v ? ' on' : ''}" data-a="sens" data-k="sueno" data-v="${v}">${v}</button>`).join('')}</div></section>
-  <section class="card"><p class="lbl">Notas de la sesión</p><textarea id="nota" data-f="nota" placeholder="Cómo te has sentido, qué has cambiado…">${esc(s ? s.nota : '')}</textarea></section>`;
-  return head + check + sum + cards + tail;
+  const tail = `<h2 class="sec">Al terminar</h2>
+  <section class="card"><p class="lbl">Cinta inclinada, en minutos</p><div class="seg c6">${[0, 10, 15, 20, 25, 30].map(m => `<button class="btn${s && s.cintaSet && c === m ? ' on' : ''}" data-a="cinta" data-v="${m}" aria-pressed="${!!(s && s.cintaSet && c === m)}">${m}</button>`).join('')}</div></section>
+  <section class="card"><p class="lbl">Energía, de 1 a 5</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.energia === v ? ' on' : ''}" data-a="sens" data-k="energia" data-v="${v}" aria-pressed="${!!(s && s.energia === v)}">${v}</button>`).join('')}</div>
+  <p class="lbl" style="margin-top:14px">Sueño, de 1 a 5</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.sueno === v ? ' on' : ''}" data-a="sens" data-k="sueno" data-v="${v}" aria-pressed="${!!(s && s.sueno === v)}">${v}</button>`).join('')}</div></section>
+  <section class="card"><p class="lbl">Notas</p><textarea id="nota" data-f="nota" aria-label="Notas de la sesión" placeholder="Qué has cambiado, cómo te has sentido">${esc(s ? s.nota : '')}</textarea></section>`;
+  return head + check + prog + allDone + cards + tail;
 }
-function exCard(P, x, k) {
+function compactCard(x) {
+  const isS = x.ex.unit === 's', fin = freeSlot(x) < 0 && x.done.length;
+  const range = x.ex.hi ? (x.ex.lo === x.ex.hi ? x.ex.hi : x.ex.lo + '–' + x.ex.hi) + (isS ? ' s' : '') : 'al fallo';
+  const line = fin ? x.done.map(d => fmtSet(d, isS)).join(' · ')
+    : (x.p.kg ? nf(x.p.kg, 2) + ' kg, ' : '') + x.n + ' series de ' + range + (x.done.length ? ` (${x.done.length} hechas)` : '');
+  return `<button class="card ex compact${fin ? ' fin' : ''}" data-a="open" data-i="${x.i}" aria-label="${esc(x.name)}: ${fin ? 'terminado' : 'pendiente'}. Abrir">
+    <span class="g"><b>${esc(x.name)}</b><small class="n">${esc(line)}</small></span></button>`;
+}
+function exCard(P, x, k, isCur) {
   const { ex, name, n, p, done } = x;
   if (x.skip) return `<section class="card ex"><div class="top"><h2>${esc(name)}</h2></div><p class="note hurt">${esc(x.skip)}</p></section>`;
   const isS = ex.unit === 's', bw = ex.inc === 0 && !(p.kg > 0);
@@ -235,7 +272,7 @@ function exCard(P, x, k) {
     const pr = p.reps[j] ?? p.reps[p.reps.length - 1];
     return `<button class="dot" data-a="log" data-i="${x.i}" data-j="${j}" aria-label="Marcar serie ${j + 1}"><span>${pr}<small>${isS ? 's' : 'reps'}</small></span></button>`;
   }).join('') + `<button class="dot plus" data-a="log" data-i="${x.i}" data-j="${count}" aria-label="Añadir serie">+</button>`;
-  return `<section class="card ex"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
+  return `<section class="card ex${isCur ? ' cur' : ''}"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
   <div class="target">${target}</div>${last}${warm}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}<div class="dots">${dots}</div></section>`;
 }
 
@@ -314,7 +351,7 @@ function vSemana() {
   Object.values(R.sessions).forEach(s => s.ex.forEach(e => { const n = setsFor(e, w); add(e.m, n, 'plan'); add(e.m2, n / 2, 'plan'); }));
   all('sets').filter(x => x.date >= mon && x.date <= addDays(mon, 6) && (x.rir == null || x.rir <= 3)).forEach(x => { const e = lookup[x.ex]; if (e) { add(e.m, 1, 'done'); add(e.m2, .5, 'done'); } });
   const bars = Object.entries(musc).sort((a, b) => b[1].plan - a[1].plan).map(([m, v]) => { const pc = Math.min(100, v.done / v.plan * 100); return `<div><span style="text-align:left;color:var(--ink)">${esc(m[0].toUpperCase() + m.slice(1))}</span><i><em class="${pc >= 100 ? 'full' : ''}" style="width:${pc}%"></em></i><span>${nf(v.done)} / ${nf(v.plan)}</span></div>`; }).join('');
-  return `<div class="hd"><div><h1>Semana</h1><p class="sub">${doneDays.length} de 5 entrenos · ${WEEK[w]}</p></div></div>
+  return `<div class="hd"><div><h1>Semana</h1><p class="sub">${doneDays.length} de ${Object.keys(R.byWeekday).length || 5} entrenos esta semana. ${esc(WEEK[w][0].toUpperCase() + WEEK[w].slice(1))}.</p></div></div>
   <section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>
   <section class="card">${rows}</section>
   <section class="card"><p class="lbl">Series efectivas por músculo</p><div class="bars">${bars}</div></section>`;
@@ -335,7 +372,7 @@ function vProgreso() {
   <section class="card"><p class="lbl">Todos</p>${rows.map(row).join('')}</section>`;
 }
 function vEjercicio(n) {
-  const h = history(n, '9999'), pts = h.map(x => ({ d: x.date, y: bestE1(x.sets) })).filter(p => p.y);
+  const h = history(n, '9999'), pts = h.map(x => { let b = null; x.sets.forEach(s => { if (!b || e1(+s.kg, +s.reps) > e1(+b.kg, +b.reps)) b = s; }); return { d: x.date, y: bestE1(x.sets), set: b ? fmtSet(b, false) : '' }; }).filter(p => p.y);
   let best = 0; const recs = new Set(); pts.forEach(p => { if (p.y > best + .01) { if (best) recs.add(p.d); best = p.y; } });
   const list = h.slice().reverse().map(x => `<div class="row"><div class="g"><b>${esc(fdate(x.date))}${recs.has(x.date) ? ' <span class="recc">· récord</span>' : ''}</b><small class="n">${esc(x.sets.map(s => (s.kg ? nf(s.kg, 2) + '×' : '') + s.reps).join(' · '))}</small></div><span class="n" style="font-weight:700">${bestE1(x.sets) ? nf(bestE1(x.sets), 0) + ' kg' : ''}</span></div>`).join('');
   S.chart = pts;
@@ -344,15 +381,33 @@ function vEjercicio(n) {
 }
 function drawChart() {
   const el = $('#chart'), pts = S.chart; if (!el || !pts || pts.length < 2) return;
-  const W = Math.max(280, el.clientWidth), H = 180, L = 36, Rr = 8, T = 10, B = 22;
+  const W = Math.max(280, el.clientWidth), H = 200, L = 36, Rr = 48, T = 14, B = 24;
   const t0 = dt(pts[0].d).getTime(), t1 = dt(pts[pts.length - 1].d).getTime() || t0 + 1, ys = pts.map(p => p.y);
   let lo = Math.min(...ys), hi = Math.max(...ys); const pd = Math.max(1, (hi - lo) * .15); lo -= pd; hi += pd;
   const x = d => L + ((dt(d).getTime() - t0) / Math.max(1, t1 - t0)) * (W - L - Rr), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  let best = 0; const dots = pts.map(p => { const r = p.y > best + .01 && best; best = Math.max(best, p.y); return r ? `<circle cx="${x(p.d)}" cy="${y(p.y)}" r="4.5" fill="var(--rec)"/>` : ''; }).join('');
-  const ticks = [lo + pd, (lo + hi) / 2, hi - pd];
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="1RM estimado por sesión">${ticks.map(v => `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--edge)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nf(v, 0)}</text>`).join('')}
-  <path d="${pts.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.y).toFixed(1)).join('')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}
-  <text x="${L}" y="${H - 4}">${esc(fdate(pts[0].d, { day: 'numeric', month: 'short' }))}</text><text x="${W - Rr}" y="${H - 4}" text-anchor="end">${esc(fdate(pts[pts.length - 1].d, { day: 'numeric', month: 'short' }))}</text></svg>`;
+  let best = 0; const recs = pts.map(p => { const r = best && p.y > best + .01; best = Math.max(best, p.y); return r; });
+  const ticks = [lo + pd, (lo + hi) / 2, hi - pd], last = pts[pts.length - 1];
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="1RM estimado por sesión, de ${nf(pts[0].y, 0)} a ${nf(last.y, 0)} kg">
+  ${ticks.map(v => `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--edge)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nf(v, 0)}</text>`).join('')}
+  <path d="${pts.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.y).toFixed(1)).join('')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  ${pts.map((p, i) => recs[i] ? `<circle cx="${x(p.d)}" cy="${y(p.y)}" r="4.5" fill="var(--rec)" stroke="var(--bg)" stroke-width="2"/>` : '').join('')}
+  <circle cx="${x(last.d)}" cy="${y(last.y)}" r="4" fill="var(--acc)"/><text class="lab" x="${x(last.d) + 8}" y="${y(last.y) + 4}">${nf(last.y, 0)} kg</text>
+  <text x="${L}" y="${H - 4}">${esc(fdate(pts[0].d, { day: 'numeric', month: 'short' }))}</text><text x="${W - Rr}" y="${H - 4}" text-anchor="end">${esc(fdate(last.d, { day: 'numeric', month: 'short' }))}</text>
+  <line id="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--sec)" stroke-width="1" visibility="hidden"/><circle id="cd" r="5" fill="var(--acc)" stroke="var(--bg)" stroke-width="2" visibility="hidden"/>
+  <rect id="hit" x="${L}" y="0" width="${W - L - Rr}" height="${H}" fill="transparent"/></svg><div class="tip" id="tip" hidden></div>`;
+  const hit = $('#hit'), tip = $('#tip'), cx = $('#cx'), cd = $('#cd');
+  const show = ev => {
+    const r = hit.getBoundingClientRect(), mx = L + (ev.clientX - r.left) / r.width * (W - L - Rr);
+    let p = pts[0]; for (const q of pts) if (Math.abs(x(q.d) - mx) < Math.abs(x(p.d) - mx)) p = q;
+    const px = x(p.d), py = y(p.y);
+    cx.setAttribute('x1', px); cx.setAttribute('x2', px); cx.setAttribute('visibility', 'visible');
+    cd.setAttribute('cx', px); cd.setAttribute('cy', py); cd.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<b class="n">${nf(p.y, 1)} kg</b><span>${esc(fdate(p.d))}</span><span class="n">Mejor serie ${esc(p.set)}</span>`;
+    tip.hidden = false; const k = el.clientWidth / W;
+    tip.style.left = Math.min(el.clientWidth - tip.offsetWidth, Math.max(0, px * k - tip.offsetWidth / 2)) + 'px';
+  };
+  hit.addEventListener('pointerdown', show); hit.addEventListener('pointermove', show);
+  hit.addEventListener('pointerleave', () => { tip.hidden = true; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
 }
 
 /* ================= Cuerpo y datos ================= */
@@ -412,6 +467,7 @@ function render() {
   $('#view').innerHTML = v();
   document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (S.tab === 'progreso') drawChart();
+  renderDock();
 }
 function refresh() { const a = document.activeElement; if (a && a.id === 'nota') return; render(); }
 function logSet(i, j) {
@@ -426,7 +482,7 @@ async function saveSet(st) {
   const prev = Math.max(0, ...history(st.name, S.date).map(h => bestE1(h.sets)));
   const obj = st.id ? { ...mem.sets.get(st.id), kg: st.kg, reps: st.reps, rir: st.rir } : { id: uid(), date: S.date, ex: st.name, order: st.order, kg: st.kg, reps: st.reps, rir: st.rir, ts: new Date().toISOString() };
   await put('sets', obj);
-  if (!st.id) startRest(st.rest || 90);
+  if (!st.id) { S.open = null; startRest(st.rest || 90); }
   if (prev && e1(obj.kg, obj.reps) > prev + .01) toast('Récord en ' + st.name);
   render();
 }
@@ -437,6 +493,7 @@ document.addEventListener('click', async e => {
   const a = b.dataset.a, st = S.sheet;
   switch (a) {
     case 'log': logSet(+b.dataset.i, +b.dataset.j); break;
+    case 'open': S.open = +b.dataset.i; S.focus = +b.dataset.i; render(); break;
     case 'edit': { const x = mem.sets.get(b.dataset.id); const P = plan(S.date); const it = P && P.items.find(i => i.name === x.ex); const ex = it ? it.ex : { inc: 2.5, unit: 'reps', rest: 90 };
       S.sheet = { kind: 'edit', id: x.id, name: x.ex, order: x.order, kg: +x.kg, reps: x.reps, rir: x.rir, inc: ex.inc || 2.5, unit: ex.unit, rest: ex.rest, bw: ex.inc === 0 && !(x.kg > 0) }; editSheet(); break; }
     case 'sk': st.kg = Math.min(1000, Math.max(0, Math.round((st.kg + st.inc * +b.dataset.d) * 100) / 100)); editSheet(); break;
@@ -454,12 +511,12 @@ document.addEventListener('click', async e => {
       const hard = ZN().filter(z => vals[z] >= 3); const days = [...new Set(all('sets').map(x => x.date).concat(S.date))].filter(d => d <= S.date).sort().slice(-3); const streak = hard.filter(z => days.length === 3 && days.every(d => (painToday(d, z) || {}).v >= 3));
       closeSheet(); if (streak.length) toast('Tercera sesión seguida con molestia en ' + streak.join(' y ') + ': que lo vea un fisio.'); else if (hard.length) toast('Sesión adaptada a la molestia.'); break; }
     case 'pick': S.sheet = { kind: 'pick' }; pickSheet(); break;
-    case 'setcode': { const s = ensureSession(S.date, null); s.code = b.dataset.c || null; s.alt = {}; await put('sessions', s); closeSheet(); break; }
-    case 'setdate': S.date = b.dataset.d; closeSheet(); break;
+    case 'setcode': { const s = ensureSession(S.date, null); s.code = b.dataset.c || null; s.alt = {}; S.open = S.focus = null; await put('sessions', s); closeSheet(); break; }
+    case 'setdate': S.date = b.dataset.d; S.open = S.focus = null; closeSheet(); break;
     case 'cinta': { const s = ensureSession(S.date, codeFor(S.date)); s.cinta = +b.dataset.v; s.cintaSet = true; await put('sessions', s); render(); break; }
     case 'sens': { const s = ensureSession(S.date, codeFor(S.date)); s[b.dataset.k] = s[b.dataset.k] === +b.dataset.v ? null : +b.dataset.v; await put('sessions', s); render(); break; }
-    case 'rest-m': if (S.rest) { S.rest.end -= 15000; tick(); } break;
-    case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.beeped = false; tick(); } break;
+    case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); } break;
+    case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.beeped = false; renderDock(); } break;
     case 'rest-x': stopRest(); break;
     case 'openex': S.ex = b.dataset.n; render(); scrollTo(0, 0); break;
     case 'closeex': S.ex = ''; render(); break;

@@ -2,7 +2,7 @@
 
 Registro de gimnasio para iPhone que se instala desde Safari y funciona sin conexión. Es código abierto (licencia MIT) y **no tiene servidor**: los datos de cada persona se quedan en su propio dispositivo.
 
-- **Hoy:** la sesión del día con el peso propuesto a partir de tu última sesión (doble progresión). Marcas cada serie con un toque y arranca el descanso.
+- **Hoy:** la sesión del día con el peso propuesto a partir de tu última sesión (doble progresión). La barra inferior muestra la siguiente serie: un toque en Hecha la registra y arranca el descanso, sin desplazarte. Solo el ejercicio en curso se ve completo; los demás se pliegan.
 - **Semana:** el ciclo de 4 semanas con descarga, los días hechos y las series efectivas por músculo.
 - **Progreso:** 1RM estimado (Epley) por ejercicio, récords y ejercicios estancados.
 - **Cuerpo:** peso corporal, historial de molestias y gestión de tus datos.

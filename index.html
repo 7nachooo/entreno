@@ -17,12 +17,11 @@
 @font-face{font-family:Manrope;font-weight:500;font-display:swap;src:url(fonts/manrope-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:Manrope;font-weight:700;font-display:swap;src:url(fonts/manrope-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:Manrope;font-weight:800;font-display:swap;src:url(fonts/manrope-latin-800-normal.woff2) format("woff2")}
-:root{--bg:#0B0B0B;--glass:rgba(255,255,255,.05);--glass2:rgba(255,255,255,.08);--edge:rgba(255,255,255,.09);--track:#202020;--ink:#F2EEEA;--sec:#A39C95;--ter:#7D766F;--klein:#002FA7;--acc:#8FA8FF;--done:#64C694;--rec:#E6B45A;--hurt:#F07B70;--rest:#8FA8FF;--bar:rgba(11,11,11,.82);--ondone:#0B0B0B;color-scheme:dark}
-[data-theme=light]{--bg:#EEF0F5;--glass:#FFFFFF;--glass2:#F4F5F8;--edge:#E2E5EC;--track:#E2E5EC;--ink:#111626;--sec:#5B6275;--ter:#9299AA;--acc:#002FA7;--done:#23794F;--rec:#9A6408;--hurt:#B8342B;--rest:#002FA7;--bar:rgba(238,240,245,.86);--ondone:#FFFFFF;color-scheme:light}
+:root{--bg:#0B0B0B;--glass:rgba(255,255,255,.05);--glass2:rgba(255,255,255,.08);--edge:rgba(255,255,255,.09);--track:#202020;--ink:#F2EEEA;--sec:#A39C95;--ter:#7D766F;--klein:#002FA7;--acc:#8FA8FF;--done:#64C694;--rec:#E6B45A;--hurt:#F07B70;--rest:#8FA8FF;--bar:rgba(11,11,11,.82);--solid:#1C1C1C;--ondone:#0B0B0B;color-scheme:dark}
+[data-theme=light]{--bg:#EEF0F5;--glass:#FFFFFF;--glass2:#F4F5F8;--edge:#E2E5EC;--track:#E2E5EC;--ink:#111626;--sec:#5B6275;--ter:#9299AA;--acc:#002FA7;--done:#23794F;--rec:#9A6408;--hurt:#B8342B;--rest:#002FA7;--bar:rgba(238,240,245,.86);--solid:#FFFFFF;--ondone:#FFFFFF;color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);height:100%}
 body{font:500 17px/1.35 Manrope,-apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
-body.resting{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -49,7 +48,6 @@ h1{font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:0
 .empty{color:var(--sec);font-size:15px;margin:0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--glass2);border:1px solid var(--edge);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:14px;padding:12px 16px;font-size:15px;font-weight:700;z-index:40;max-width:calc(100% - 32px)}
 #toast:empty{display:none}
-body.resting #toast{bottom:calc(160px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
@@ -85,13 +83,34 @@ textarea{width:100%;background:var(--glass2);border:1px solid var(--edge);border
 </style>
 
 <style>
-#rest{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));width:min(608px,calc(100% - 32px));z-index:30;display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--edge);border-radius:18px}
-#rest[hidden]{display:none}
-#rest .g{flex:1}
-#rest span{display:block;font-size:13px;color:var(--sec)}
-#rest b{font-size:30px;font-weight:800;line-height:1.05;color:var(--rest);font-variant-numeric:tabular-nums}
-#rest.end b{color:var(--done)}
-#rest .btn{min-height:44px;padding:0 12px;font-size:15px}
+#dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));width:min(616px,calc(100% - 24px));z-index:30;display:flex;align-items:center;gap:8px;padding:12px 12px 12px 18px;background:var(--bar);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--edge);border-radius:24px}
+#dock[hidden]{display:none}
+#dock .g{flex:1;min-width:0}
+#dock small{display:block;color:var(--sec);font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dock b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+#dock.rest b{color:var(--rest)}#dock.end b{color:var(--done)}
+#dock .go{flex:none;min-height:60px;min-width:112px;border-radius:18px;background:var(--klein);color:#F2EEEA;font-weight:800;font-size:19px}
+#dock .go:active{opacity:.8}
+#dock .mini{min-height:48px;padding:0 12px;font-size:15px;flex:none}
+body.docked{padding-bottom:calc(176px + env(safe-area-inset-bottom))}
+body.docked #toast{bottom:calc(170px + env(safe-area-inset-bottom))}
+.wk{margin:-4px 2px 16px}
+.wk p{margin:0;color:var(--sec);font-size:15px}
+.wk p b{color:var(--ink);font-weight:800}
+.wk .prog{margin:10px 0 8px}
+h2.sec{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:28px 2px 12px}
+.ex.cur{border-color:var(--klein);box-shadow:inset 0 0 0 1px var(--klein)}
+.ex.compact{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;color:var(--ink)}
+.ex.compact .g{flex:1;min-width:0}
+.ex.compact b{display:block;font-weight:700;font-size:17px}
+.ex.compact small{display:block;color:var(--sec);font-size:15px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex.compact.fin b{color:var(--sec);font-weight:700}
+.ex.compact.fin small{color:var(--done)}
+.chart{position:relative}
+.chart text.lab{fill:var(--ink);font-weight:800;font-size:13px}
+.tip{position:absolute;top:0;display:grid;gap:2px;background:var(--solid);border:1px solid var(--edge);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--sec);pointer-events:none;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);white-space:nowrap}
+.tip b{color:var(--ink);font-size:17px;font-weight:800}
+#hit{touch-action:pan-y;cursor:crosshair}
 #sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
 #sheet[hidden]{display:none}
 #sheet .in{width:min(640px,100%);background:var(--bg);border:1px solid var(--edge);border-bottom:0;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
@@ -119,12 +138,7 @@ textarea{width:100%;background:var(--glass2);border:1px solid var(--edge);border
 .cyc div.on b{color:#F2EEEA}
 </style>
 
-<div id="rest" hidden>
-  <div class="g"><span id="rest-l">Descanso</span><b id="rest-t">1:30</b></div>
-  <button class="btn" data-a="rest-m">−15 s</button>
-  <button class="btn" data-a="rest-p">+15 s</button>
-  <button class="btn" data-a="rest-x">Saltar</button>
-</div>
+<div id="dock" hidden></div>
 <div id="sheet" hidden><div class="in" id="sheet-in"></div></div>
 <div id="toast" role="status"></div>
 <nav id="tabs" aria-label="Secciones">

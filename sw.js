@@ -1,5 +1,5 @@
 // Guarda la app completa para que abra sin cobertura en el gimnasio.
-const CACHE = 'entreno-v3';
+const CACHE = 'entreno-v4';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest', './routine.example.json',
   './fonts/manrope-latin-500-normal.woff2', './fonts/manrope-latin-700-normal.woff2', './fonts/manrope-latin-800-normal.woff2',
