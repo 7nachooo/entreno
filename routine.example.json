@@ -504,5 +504,633 @@
    "detail": "Pecho, isquios, cuádriceps, glúteo y gemelo, 30–60 s",
    "items": []
   }
- ]
+ ],
+ "mk": {
+  "Abdominales: plancha": {
+   "slug": "front-plank",
+   "name": "Plancha frontal sobre antebrazos",
+   "desc": "Isométrico sobre los antebrazos en el que mantienes una línea recta de la cabeza a los talones mientras el tronco resiste la extensión.",
+   "prim": [
+    "Core"
+   ],
+   "sec": [
+    "Hombros",
+    "Glúteos",
+    "Cuádriceps"
+   ],
+   "equip": [
+    "Peso corporal"
+   ],
+   "pattern": [
+    "Trabajo de core"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 3.8,
+   "uni": false
+  },
+  "Apertura pecho pecdec": {
+   "slug": "machine-pec-fly",
+   "name": "Aperturas de pecho en máquina",
+   "desc": "Aperturas sentado en máquina que entrenan los pectorales en un arco amplio, con la ayuda de la parte anterior del hombro.",
+   "prim": [
+    "Pecho"
+   ],
+   "sec": [
+    "Hombros"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Aperturas deltoides posterior": {
+   "slug": "reverse-pec-deck",
+   "name": "Pec deck inverso",
+   "desc": "Aperturas en máquina con el pecho apoyado hechas a la inversa, abriendo los brazos hacia atrás para cargar el deltoides posterior.",
+   "prim": [
+    "Hombros"
+   ],
+   "sec": [
+    "Trapecio",
+    "Espalda"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Tracción",
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Curl bíceps en polea baja": {
+   "slug": "cable-bar-curl",
+   "name": "Curl en polea con barra",
+   "desc": "Curl de bíceps de pie a dos manos con una barra ancha de extremos inclinados en una polea baja.",
+   "prim": [
+    "Bíceps"
+   ],
+   "sec": [],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Curl bíceps inclinado mancuernas": {
+   "slug": "dumbbell-incline-curl",
+   "name": "Curl inclinado con mancuernas",
+   "desc": "Curl sentado en un banco inclinado que estira la cabeza larga del bíceps antes de cada repetición: el curl más limpio para trabajar el pico.",
+   "prim": [
+    "Bíceps"
+   ],
+   "sec": [],
+   "equip": [
+    "Mancuerna",
+    "Banco"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Curl bíceps mancuernas": {
+   "slug": "dumbbell-curl",
+   "name": "Curl de bíceps con mancuernas",
+   "desc": "El curl de bíceps de pie con mancuernas de toda la vida: el ejercicio de brazo más usado en cualquier programa.",
+   "prim": [
+    "Bíceps"
+   ],
+   "sec": [
+    "Antebrazos"
+   ],
+   "equip": [
+    "Mancuerna"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Curl bíceps martillo": {
+   "slug": "dumbbell-hammer-curl",
+   "name": "Curl martillo con mancuernas",
+   "desc": "Curl con mancuernas y agarre neutro que desarrolla el braquial y los antebrazos: el curl para dar grosor al brazo que todo programa necesita.",
+   "prim": [
+    "Bíceps"
+   ],
+   "sec": [
+    "Antebrazos"
+   ],
+   "equip": [
+    "Mancuerna"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Curl femoral sentado": {
+   "slug": "seated-leg-curl",
+   "name": "Curl femoral sentado en máquina",
+   "desc": "Sentado en la máquina con la cadera flexionada, lleva los talones hacia abajo y atrás contra el rodillo para trabajar los isquiotibiales.",
+   "prim": [
+    "Isquiotibiales"
+   ],
+   "sec": [
+    "Pantorrillas"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Curl femoral tumbado": {
+   "slug": "lying-leg-curl",
+   "name": "Curl femoral tumbado en máquina",
+   "desc": "Curl femoral en máquina boca abajo. Mantén la cadera contra el apoyo para aislar la flexión de rodilla.",
+   "prim": [
+    "Isquiotibiales"
+   ],
+   "sec": [
+    "Pantorrillas",
+    "Glúteos"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Elevaciones laterales mancuernas": {
+   "slug": "dumbbell-lateral-raise",
+   "name": "Elevación lateral con mancuernas",
+   "desc": "Elevación de pie con mancuernas hacia los lados: el aislamiento básico del deltoides lateral y de la anchura de hombros.",
+   "prim": [
+    "Hombros"
+   ],
+   "sec": [],
+   "equip": [
+    "Mancuerna"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Extensión de cuádriceps": {
+   "slug": "machine-leg-extension",
+   "name": "Extensión de cuádriceps en máquina",
+   "desc": "Extensión de rodilla sentado en máquina que aísla los cuádriceps en un recorrido fijo: el ejercicio más directo para desarrollarlos en el gimnasio.",
+   "prim": [
+    "Cuádriceps"
+   ],
+   "sec": [],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Extensión tríceps polea": {
+   "slug": "cable-rope-pushdown",
+   "name": "Extensión de tríceps en polea con cuerda",
+   "desc": "Extensión de tríceps de pie con cuerda que deja que las manos se separen junto a los muslos al estirar del todo los codos.",
+   "prim": [
+    "Tríceps"
+   ],
+   "sec": [],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": false
+  },
+  "Facepull": {
+   "slug": "machine-face-pulls",
+   "name": "Face pull en polea con cuerda",
+   "desc": "Tirón con cuerda desde una polea alta hacia la cara que entrena el deltoides posterior y la espalda alta: la solución de referencia para los hombros adelantados.",
+   "prim": [
+    "Hombros"
+   ],
+   "sec": [
+    "Espalda",
+    "Trapecio"
+   ],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Tracción"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.2,
+   "uni": false
+  },
+  "Fondos tríceps paralelas": {
+   "slug": "parralel-bar-dips",
+   "name": "Fondos en paralelas",
+   "desc": "Fondos con peso corporal en barras paralelas que desarrollan pecho y tríceps: uno de los ejercicios de tren superior con peso corporal más exigentes.",
+   "prim": [
+    "Pecho"
+   ],
+   "sec": [
+    "Tríceps"
+   ],
+   "equip": [
+    "Peso corporal",
+    "Barras paralelas"
+   ],
+   "pattern": [
+    "Empuje"
+   ],
+   "diff": "Intermedio",
+   "mech": "Compuesto",
+   "met": 5,
+   "uni": false
+  },
+  "Gemelos sentado": {
+   "slug": "calf-raise-seated",
+   "name": "Elevación de talones en posición sentada en máquina",
+   "desc": "Elevación de talones en posición sentada en una máquina de discos que lleva el tobillo a flexión plantar con las rodillas flexionadas y da prioridad al sóleo.",
+   "prim": [
+    "Pantorrillas"
+   ],
+   "sec": [],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Aislamiento"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 2.6,
+   "uni": false
+  },
+  "Hip thrust": {
+   "slug": "machine-hip-thrust",
+   "name": "Hip thrust en máquina",
+   "desc": "Hip thrust que empieza en el asiento de la máquina. El acolchado transmite la carga a la cadera y los glúteos se mantienen bajo tensión durante todo el recorrido.",
+   "prim": [
+    "Glúteos"
+   ],
+   "sec": [
+    "Isquiotibiales",
+    "Aductores",
+    "Core"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Bisagra de cadera"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.7,
+   "uni": false
+  },
+  "Jalón neutro": {
+   "slug": "neutral-grip-lat-pulldown",
+   "name": "Jalón al pecho con agarre neutro",
+   "desc": "Jalón en polea con un triángulo y las palmas enfrentadas, que mantiene los hombros y las muñecas en posición neutra.",
+   "prim": [
+    "Espalda"
+   ],
+   "sec": [
+    "Bíceps",
+    "Trapecio",
+    "Hombros"
+   ],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Tracción"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.2,
+   "uni": false
+  },
+  "Jalón prono": {
+   "slug": "lat-pulldown",
+   "name": "Jalón al pecho",
+   "desc": "Jalón sentado en polea que baja la barra por delante de la cabeza hasta justo por debajo de la barbilla y carga los dorsales en una tracción vertical completa.",
+   "prim": [
+    "Espalda"
+   ],
+   "sec": [
+    "Bíceps",
+    "Trapecio",
+    "Hombros",
+    "Core",
+    "Antebrazos"
+   ],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Tracción"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.2,
+   "uni": false
+  },
+  "Peso muerto rumano": {
+   "slug": "dumbbell-deadlift",
+   "name": "Peso muerto con mancuernas",
+   "desc": "Bisagra de cadera con una mancuerna en cada mano. Las pesas bajan a los lados de las piernas y vuelven a subir al extender las caderas.",
+   "prim": [
+    "Isquiotibiales",
+    "Glúteos"
+   ],
+   "sec": [
+    "Pantorrillas",
+    "Core",
+    "Trapecio",
+    "Antebrazos",
+    "Zona lumbar"
+   ],
+   "equip": [
+    "Mancuerna"
+   ],
+   "pattern": [
+    "Bisagra de cadera"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 5,
+   "uni": false
+  },
+  "Prensa inclinada": {
+   "slug": "machine-leg-press",
+   "name": "Prensa de piernas en máquina",
+   "desc": "Prensa de piernas sentada con recorrido guiado para cargar los cuádriceps y los glúteos. Es una alternativa a la sentadilla trasera para trabajar con cargas altas.",
+   "prim": [
+    "Glúteos",
+    "Cuádriceps"
+   ],
+   "sec": [],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Sentadilla"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.7,
+   "uni": false
+  },
+  "Press inclinado mancuernas": {
+   "slug": "dumbbell-incline-bench-press",
+   "name": "Press de banca inclinado con mancuernas",
+   "desc": "Un press inclinado con mancuernas que trabaja el pecho alto, el deltoides anterior y los tríceps: el ejercicio de referencia para la parte superior del pecho.",
+   "prim": [
+    "Pecho"
+   ],
+   "sec": [
+    "Hombros",
+    "Tríceps"
+   ],
+   "equip": [
+    "Mancuerna",
+    "Banco"
+   ],
+   "pattern": [
+    "Empuje"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.2,
+   "uni": false
+  },
+  "Press militar mancuernas": {
+   "slug": "dumbbell-seated-overhead-press",
+   "name": "Press de hombros sentado con mancuernas",
+   "desc": "Press sentado con mancuernas que trabaja la parte frontal y lateral de los hombros con ayuda de los tríceps: la alternativa sentada al press de pie.",
+   "prim": [
+    "Hombros"
+   ],
+   "sec": [
+    "Tríceps"
+   ],
+   "equip": [
+    "Mancuerna",
+    "Banco"
+   ],
+   "pattern": [
+    "Empuje"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.2,
+   "uni": false
+  },
+  "Press plano convergente": {
+   "slug": "machine-chest-press",
+   "name": "Press de pecho en máquina",
+   "desc": "Press de pecho sentado en máquina que trabaja el pecho, el tríceps y la parte anterior del hombro con una trayectoria guiada y apta para principiantes.",
+   "prim": [
+    "Pecho"
+   ],
+   "sec": [
+    "Tríceps",
+    "Hombros"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Empuje"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 3.9,
+   "uni": false
+  },
+  "Remo barra T": {
+   "slug": "machine-plate-loaded-t-bar-row",
+   "name": "Remo en barra T en máquina de discos",
+   "desc": "Remo en barra T con carga de discos que desarrolla los dorsales y la zona media de la espalda con una tracción pesada en bisagra de cadera: el clásico del gimnasio para ganar masa.",
+   "prim": [
+    "Espalda"
+   ],
+   "sec": [],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Tracción"
+   ],
+   "diff": "Intermedio",
+   "mech": "Compuesto",
+   "met": 4.7,
+   "uni": false
+  },
+  "Remo máquina": {
+   "slug": "machine-neutral-row",
+   "name": "Remo en máquina con agarre neutro",
+   "desc": "Remo con el pecho apoyado y agarre neutro que trabaja dorsales y espalda media en una tracción horizontal fija: fácil de aprender y difícil de hacer trampa.",
+   "prim": [
+    "Espalda"
+   ],
+   "sec": [
+    "Bíceps",
+    "Hombros"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Tracción"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 3.9,
+   "uni": false
+  },
+  "Remo polea baja": {
+   "slug": "machine-seated-cable-row",
+   "name": "Remo sentado en máquina de polea",
+   "desc": "Remo sentado en polea que trabaja los dorsales, la zona media de la espalda y el bíceps con una tracción horizontal limpia: el remo de referencia en cualquier gimnasio.",
+   "prim": [
+    "Espalda"
+   ],
+   "sec": [
+    "Bíceps"
+   ],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Tracción"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.2,
+   "uni": false
+  },
+  "Sentadilla jaca": {
+   "slug": "machine-hack-squat",
+   "name": "Sentadilla hack en máquina",
+   "desc": "Sentadilla en máquina con la espalda apoyada en un carro inclinado, que mantiene la carga en los cuádriceps sin exigir equilibrio.",
+   "prim": [
+    "Cuádriceps"
+   ],
+   "sec": [
+    "Glúteos",
+    "Isquiotibiales",
+    "Pantorrillas",
+    "Core",
+    "Aductores"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Sentadilla"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.7,
+   "uni": false
+  },
+  "Sentadilla multipower": {
+   "slug": "smith-machine-squat",
+   "name": "Sentadilla en máquina Smith",
+   "desc": "Una sentadilla con la barra en la espalda en máquina Smith, donde la trayectoria guiada elimina casi todo el trabajo de estabilización.",
+   "prim": [
+    "Cuádriceps"
+   ],
+   "sec": [
+    "Glúteos",
+    "Isquiotibiales",
+    "Core",
+    "Pantorrillas"
+   ],
+   "equip": [
+    "Máquina"
+   ],
+   "pattern": [
+    "Sentadilla"
+   ],
+   "diff": "Principiante",
+   "mech": "Compuesto",
+   "met": 4.7,
+   "uni": false
+  },
+  "Tríceps katana": {
+   "slug": "single-arm-overhead-cable-extension",
+   "name": "Extensión de tríceps por encima de la cabeza a una mano en polea",
+   "desc": "Extensión de tríceps de pie a una mano con el agarre por encima de la cabeza, estirando el codo contra la resistencia de la polea.",
+   "prim": [
+    "Tríceps"
+   ],
+   "sec": [],
+   "equip": [
+    "Polea"
+   ],
+   "pattern": [
+    "Aislamiento",
+    "Empuje"
+   ],
+   "diff": "Principiante",
+   "mech": "Aislamiento",
+   "met": 3,
+   "uni": true
+  }
+ }
 }

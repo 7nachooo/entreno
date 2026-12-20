@@ -52,6 +52,25 @@ function howHtml(name) {
   const h = howOf(name); if (!h) return '';
   return `${h.steps.length ? `<ol class="how">${h.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${h.video ? `<a class="btn wide howv" href="${esc(h.video)}" target="_blank" rel="noopener noreferrer">Ver el vídeo de la técnica</a>` : ''}`;
 }
+function cleanMk(o) {
+  const out = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+  const L = (a, n, m) => Array.isArray(a) ? a.filter(x => isStr(x, m)).slice(0, n) : [];
+  for (const [k, v] of Object.entries(o).slice(0, 120)) {
+    if (!isStr(k, 80) || ['__proto__', 'constructor', 'prototype'].includes(k) || !v || typeof v !== 'object' || typeof v.slug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(v.slug)) continue;
+    out[k] = { slug: v.slug, name: isStr(v.name, 120) ? v.name : '', desc: isStr(v.desc, 400) ? v.desc : '', prim: L(v.prim, 6, 30), sec: L(v.sec, 6, 30), equip: L(v.equip, 6, 30), pattern: L(v.pattern, 4, 30),
+      diff: isStr(v.diff, 20) ? v.diff : '', mech: isStr(v.mech, 20) ? v.mech : '', met: isNum(v.met, 0, 25) ? v.met : null, uni: v.uni === true };
+  }
+  return out;
+}
+const mkOf = name => (R && R.mk && Object.hasOwn(R.mk, name)) ? R.mk[name] : null;
+const MK_CREDIT = 'Datos de ejercicios de <a href="https://movekit.com" target="_blank" rel="noopener noreferrer">MoveKit</a>, licencia <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener noreferrer nofollow">CC BY 4.0</a>.';
+function mkHtml(name, full) {
+  const m = mkOf(name); if (!m) return '';
+  const row = (l, v) => v ? `<div class="row mkr"><div class="g"><small>${l}</small></div><span class="v">${esc(v)}</span></div>` : '';
+  return `<div class="mk">${full ? `<p class="mkn">${esc(m.name)}</p>` : `<p class="lbl" style="margin-top:16px">Ficha del ejercicio: ${esc(m.name)}</p>`}${m.desc ? `<p class="mkd">${esc(m.desc)}</p>` : ''}
+  ${row('Trabaja', m.prim.join(', '))}${row('También', m.sec.join(', '))}${row('Material', m.equip.join(', '))}${row('Tipo', [m.mech, m.pattern.join(', ').toLowerCase()].filter(Boolean).join(', ') + (m.uni ? ', a una mano o pierna' : ''))}${full ? row('Dificultad', m.diff) + row('Intensidad', m.met ? 'MET ' + nf(m.met, 1) : '') : ''}
+  <a class="list-btn" href="https://movekit.com/exercises/${esc(m.slug)}" target="_blank" rel="noopener noreferrer">Ver la ficha en MoveKit</a><p class="credit">${MK_CREDIT}</p></div>`;
+}
 function cleanProfile(p) {
   if (!p || typeof p !== 'object') fail('perfil');
   const sessions = {};
@@ -73,7 +92,7 @@ function cleanProfile(p) {
   });
   return { cycleStart: opt(p.cycleStart, isDate, ymd(new Date())), byWeekday, sessions, zones,
     mobilityDays: (Array.isArray(p.mobilityDays) ? p.mobilityDays : []).filter(v => isNum(v, 0, 6) && Number.isInteger(v)),
-    howto: cleanHowto(p.howto),
+    howto: cleanHowto(p.howto), mk: cleanMk(p.mk),
     goalKg: opt(p.goalKg, v => isNum(v, 30, 300), null), cycle: p.cycle !== false,
     weeklyGoal: opt(p.weeklyGoal, v => isNum(v, 1, 7) && Number.isInteger(v), Object.keys(byWeekday).length || 3),
     mobility: (Array.isArray(p.mobility) ? p.mobility : []).slice(0, 8).filter(b => b && isStr(b.name, 60)).map(b => ({ name: b.name, mins: opt(b.mins, v => isNum(v, 1, 60), 5), detail: opt(b.detail, v => isStr(v, 200), ''), items: strList(b.items, 12) })) };
@@ -339,6 +358,7 @@ function sumCard(M) {
   return `<section class="card pad sum"><p class="big">Sesión completada</p>
   <div class="sumg"><div><span>Duración</span><b class="n">${M.mins != null ? (M.mins >= 60 ? Math.floor(M.mins / 60) + ' h ' + pad(M.mins % 60) : M.mins + ' min') : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(M.vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${M.sets}</b></div></div>
   ${dv != null && Math.abs(dv) >= 1 ? `<p class="cmp n"><span class="${dv > 0 ? 'ok' : 'mut'}">${dv > 0 ? '+' : '−'}${nf(Math.abs(dv), 0)} kg de volumen</span> frente a la anterior, el ${esc(fdate(M.prevDate, { day: 'numeric', month: 'short' }))}.</p>` : ''}
+  ${M.kcal ? `<p class="cmp n">Gasto estimado: <span>${M.kcal} kcal</span>, con tu peso y la intensidad de cada ejercicio.</p>` : ''}
   <button class="list-btn" style="padding-bottom:0" data-a="sharesum">Compartir resumen</button>
   ${M.recs.length ? `<p class="lbl" style="margin-top:14px">${M.recs.length === 1 ? 'Récord de hoy' : M.recs.length + ' récords hoy'}</p>${M.recs.map(r => `<div class="row"><div class="g"><b>${esc(r.name)}</b></div><span class="v n recc">${esc(fmtSet(r.set, false))}</span></div>`).join('')}` : ''}</section>`;
 }
@@ -381,7 +401,7 @@ function exCard(P, x, k, isCur) {
   <button class="list-btn add" data-a="log" data-i="${x.i}" data-j="${count}" data-new="1">Añadir serie</button>`;
   const ses = session(S.date), myNote = ses && ses.notes && ses.notes[name], lastNote = prevNote(name, S.date);
   const mates = P.items.filter(y => y.g === x.g && y !== x);
-  const howB = `<div class="links">${howOf(name) ? `<button class="howb" data-a="how" data-n="${esc(name)}">Cómo se hace</button>` : ''}<button class="howb" data-a="note" data-n="${esc(name)}">${myNote ? 'Editar nota' : 'Nota'}</button><button class="howb" data-a="swap" data-i="${x.i}">Cambiar</button></div>
+  const howB = `<div class="links">${howOf(name) || mkOf(name) ? `<button class="howb" data-a="how" data-n="${esc(name)}">Cómo se hace</button>` : ''}<button class="howb" data-a="note" data-n="${esc(name)}">${myNote ? 'Editar nota' : 'Nota'}</button><button class="howb" data-a="swap" data-i="${x.i}">Cambiar</button></div>
   ${mates.length ? `<p class="note">Superserie con ${esc(mates.map(m => m.name).join(' y '))}: alterna una serie de cada.</p>` : ''}
   ${myNote ? `<p class="exnote">${esc(myNote)}</p>` : lastNote ? `<p class="note">La última vez: ${esc(lastNote)}</p>` : ''}`;
   return `<section class="card ex${isCur ? ' cur' : ''}"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
@@ -459,7 +479,7 @@ function measureSheet() { const bs = all('body').filter(b => b.date === today())
   openSheet(`<p class="big">Medidas de hoy</p><p class="sub" style="margin:2px 0 10px">En centímetros. Deja vacío lo que no midas.</p>
   <form id="measform"><div class="meas">${F.map(([k, l]) => `<label><span>${l}</span><input class="pw" name="${k}" type="number" inputmode="decimal" step="0.1" min="10" max="250" value="${bs[k] ?? ''}"></label>`).join('')}</div>
   <div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" type="submit">Guardar</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`); }
-function howSheet(name) { openSheet(`<p class="big" style="margin-bottom:2px">${esc(name)}</p><p class="sub" style="margin:0 0 6px">Cómo se hace</p>${howHtml(name)}<button class="btn wide" style="margin-top:8px" data-a="sclose">Cerrar</button>`); }
+function howSheet(name) { openSheet(`<p class="big" style="margin-bottom:2px">${esc(name)}</p><p class="sub" style="margin:0 0 6px">Cómo se hace</p>${howHtml(name)}${mkHtml(name, false)}<button class="btn wide" style="margin-top:8px" data-a="sclose">Cerrar</button>`); }
 function pickSheet() {
   const cur = codeFor(S.date);
   openSheet(`<p class="big" style="margin-bottom:12px">¿Qué sesión haces hoy?</p>
@@ -572,6 +592,7 @@ function vEjercicio(n) {
   ${pts.length ? `<section class="card stats">${stat('Mejor 1RM', nf(best, 0) + '<small> kg</small>', esc(fdate(bestD, { day: 'numeric', month: 'short' })))}${stat('Último', nf(last.y, 0) + '<small> kg</small>', esc(last.set))}${stat('Sesiones', h.length, recs.size + (recs.size === 1 ? ' récord' : ' récords'))}</section>` : ''}
   ${S.chart ? `<section class="card"><div class="seg c3" style="margin-top:14px">${Object.entries(ML).map(([k, l]) => `<button class="btn${M === k ? ' on' : ''}" data-a="metric" data-v="${k}" aria-pressed="${M === k}">${l}</button>`).join('')}</div><div class="chart" id="chart"></div></section>` : ''}${best ? (() => { let inc = 2.5; Object.values(R.sessions).forEach(ss => ss.ex.forEach(e => { if (e.n === n || e.alt === n) inc = e.inc || 2.5; }));
     return `<h2 class="sec">Pesos para cada rango</h2><section class="card pad"><p class="sub" style="margin:0 0 12px">Calculado con tu mejor 1RM estimado, ${nf(best, 0)} kg. Es una guía, no un máximo.</p><div class="pct">${[3, 5, 8, 10, 12, 15].map(r => `<div><span>${r} reps</span><b class="n">${nf(roundTo(best / (1 + r / 30), inc), 2)}<small> kg</small></b></div>`).join('')}</div></section>`; })() : ''}
+  ${mkOf(n) ? `<h2 class="sec">Ficha del ejercicio</h2><section class="card">${mkHtml(n, true)}</section>` : ''}
   ${howOf(n) ? `<h2 class="sec">Cómo se hace</h2><section class="card pad">${howHtml(n)}</section>` : ''}<h2 class="sec">Sesiones</h2><section class="card">${list}</section>`;
 }
 function drawChart() {
@@ -706,7 +727,8 @@ function vCuerpo() {
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
   <h2 class="sec">Tus datos</h2><section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
     <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. ${lastBackup() ? 'Última copia: ' + (dayDiff(lastBackup(), today()) === 0 ? 'hoy' : 'hace ' + dayDiff(lastBackup(), today()) + ' días') + '. ' : 'Aún no has hecho ninguna copia. '}Tus entrenos no salen de aquí salvo en las copias que exportes tú. Si activas los avisos, el servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
-  <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>`;
+  <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>
+  ${R.mk && Object.keys(R.mk).length ? `<p class="credit" style="margin:4px 16px 8px">${MK_CREDIT}</p>` : ''}`;
 }
 function applyTheme() {
   let t = 'dark'; try { t = localStorage.getItem('theme') || 'dark'; } catch {}
@@ -774,7 +796,10 @@ function summary0(date) {
   const recs = []; for (const name of new Set(sets.map(x => x.ex))) { const prev = Math.max(0, ...history(name, date).map(h => bestE1(h.sets))); const mine = sets.filter(x => x.ex === name); let b = null; mine.forEach(x => { if (!b || e1(+x.kg, +x.reps) > e1(+b.kg, +b.reps)) b = x; }); if (prev && b && e1(+b.kg, +b.reps) > prev + .01) recs.push({ name, set: b }); }
   const code = codeFor(date); let prevVol = null, prevDate = null;
   if (code) { const past = [...idx().byDate.keys()].filter(d => d < date && codeFor(d) === code).sort(); prevDate = past[past.length - 1]; if (prevDate) prevVol = (idx().byDate.get(prevDate) || []).filter(isWork).reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0); }
-  return { sets: sets.length, vol, mins, recs, prevVol, prevDate };
+  let kcal = null; const bw = [...mem.body.values()].filter(b => b.kg && b.date <= date).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+  const mets = sets.map(x => (mkOf(x.ex) || {}).met).filter(Boolean);
+  if (mins && bw && mets.length >= sets.length / 2) kcal = Math.round(mets.reduce((a, b) => a + b, 0) / mets.length * bw.kg * mins / 60);
+  return { sets: sets.length, vol, mins, recs, prevVol, prevDate, kcal };
 }
 
 /* ================= pantalla encendida mientras entrenas ================= */

@@ -325,6 +325,16 @@ ol.how li::marker{color:var(--sec);font-variant-numeric:tabular-nums}
 .nag{box-shadow:inset 0 0 0 1.5px var(--rec)}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
+/* Ficha MoveKit */
+.mk{margin-top:6px}
+.mkn{margin:10px 0 0;font-weight:600}
+.mkd{margin:8px 0 6px;font-size:.88rem;color:var(--sec);line-height:1.4}
+.row.mkr{min-height:40px;padding:8px 0}
+.row.mkr small{margin:0;font-size:.88rem}
+.row.mkr .v{font-size:.94rem;font-weight:500;white-space:normal;text-align:right;max-width:62%}
+.credit{font-size:.7rem;color:var(--ter);margin:4px 0 10px}
+.credit a{color:var(--sec)}
+
 /* Accesibilidad: menos movimiento, menos transparencia, más contraste */
 @media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;animation:none!important}}
 @media (prefers-reduced-transparency:reduce){#tabs,#dock,#bar{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}}

@@ -24,6 +24,7 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Pantalla encendida** mientras entrenas.
 - **Molestias a tu medida:** añade o quita zonas, elige qué hacer con cada ejercicio (igual, más ligero, quitar o cambiar por su alternativa) y a partir de qué nivel. Puedes cambiar el valor en cualquier momento de la sesión y todo se recalcula.
 - **Avisos:** fin del descanso con el móvil bloqueado, recordatorio los días de entreno y de movilidad, y resumen del domingo.
+- **Ficha de cada ejercicio:** músculos que trabaja, material, tipo, dificultad e intensidad (MET), con enlace a su ficha en MoveKit. Con los MET y tu peso, el resumen estima el gasto de la sesión.
 - **Días de movilidad:** bloques que vas marcando en los días sin pesas.
 - **Constancia:** mapa de las últimas 18 semanas en Progreso e historial de sesiones en Semana.
 - **Rutina fija o por ciclos:** con `"cycle": false` en el perfil se usan siempre tus series; sin él, un ciclo de 4 semanas con descarga.
@@ -101,3 +102,7 @@ Los avisos necesitan un servidor, porque con el iPhone bloqueado la app está do
 - Desactivar los avisos o borrar tus datos lo borra también del servidor.
 
 Si publicas tu propia copia, crea tu proyecto de Supabase con `supabase/migrations/001_avisos.sql`, despliega `supabase/functions/avisos` sin verificación JWT y cambia `PUSH_URL` en `app.js` y `connect-src` en `index.html`.
+
+## Créditos
+
+Exercise data by [MoveKit](https://movekit.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La app usa solo los metadatos (nombre, descripción, músculos, material, patrón, dificultad, mecánica y MET), traducidos al español por MoveKit. No incluye sus vídeos ni pósteres de vista previa, que llevan marca de agua y no se pueden usar en apps publicadas; enlaza a la ficha de cada ejercicio en movekit.com.
