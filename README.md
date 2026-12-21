@@ -24,6 +24,8 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Lo activo arriba:** el ejercicio en curso sube al principio, el recién terminado se queda debajo para decidir la próxima vez y los hechos bajan al final. Si lo pierdes de vista, aparece «Volver a…». En ejercicios de 4 o más series, el nombre y la serie en curso flotan arriba.
 - **Descanso que se recuerda:** si cambias el descanso con −15 o +15, ese ejercicio lo usa a partir de entonces.
 - **Récord con celebración:** partículas al batir un récord (nada si el sistema pide reducir el movimiento). El resumen compara además tu semana con la anterior a estas alturas.
+- **Nivel y racha:** 10 XP por serie, 50 por sesión, 25 por récord y 100 por semana cumplida, calculados desde tu historial. La semana te dice cuántos entrenos faltan para subir la racha.
+- **Composición corporal:** grasa y masa muscular de tu báscula o escáner, con vista Ahora y Objetivo.
 - **Récords por repeticiones:** lo más pesado que has movido con al menos 1, 3, 5, 8, 10 y 12 repeticiones.
 - **Cronómetro de sesión:** «Empezar sesión» marca el inicio (o la primera serie, si no lo tocas) y «Terminar sesión» el final, para una duración y un gasto exactos.
 - **Copia automática en la nube, cifrada de extremo a extremo:** se cifra en tu iPhone con tu contraseña y un código de recuperación, y se sube al terminar la sesión y al salir de la app.

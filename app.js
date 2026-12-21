@@ -104,7 +104,7 @@ function cleanProfile(p) {
   return { cycleStart: opt(p.cycleStart, isDate, ymd(new Date())), byWeekday, sessions, zones,
     mobilityDays: (Array.isArray(p.mobilityDays) ? p.mobilityDays : []).filter(v => isNum(v, 0, 6) && Number.isInteger(v)),
     howto: cleanHowto(p.howto), mk: cleanMk(p.mk),
-    goalKg: opt(p.goalKg, v => isNum(v, 30, 300), null), cycle: p.cycle !== false,
+    goalKg: opt(p.goalKg, v => isNum(v, 30, 300), null), goalFat: opt(p.goalFat, v => isNum(v, 3, 60), null), cycle: p.cycle !== false,
     weeklyGoal: opt(p.weeklyGoal, v => isNum(v, 1, 7) && Number.isInteger(v), Object.keys(byWeekday).length || 3),
     mobility: (Array.isArray(p.mobility) ? p.mobility : []).slice(0, 8).filter(b => b && isStr(b.name, 60)).map(b => ({ name: b.name, mins: opt(b.mins, v => isNum(v, 1, 60), 5), detail: opt(b.detail, v => isStr(v, 200), ''), items: strList(b.items, 12) })) };
 }
@@ -121,7 +121,7 @@ function cleanData(d) {
       return { id: x.id, date: x.date, ex: x.ex, order: opt(x.order, v => isNum(v, 1, 200), 1), t: ['w', 'd', 'f'].includes(x.t) ? x.t : undefined, kg: opt(x.kg, v => isNum(v, 0, 1000), 0), reps: opt(x.reps, v => isNum(v, 0, 3600), 0), rir: opt(x.rir, v => isNum(v, 0, 10), null), ts: opt(x.ts, v => isStr(v, 40), '') }; }),
     pain: arr(d.pain, 10000).map(x => { if (!isDate(x.date) || !isStr(x.zone, 40)) fail('molestia'); return { id: x.date + '-' + x.zone, date: x.date, zone: x.zone, v: opt(x.v, v => isNum(v, 0, 10), 0) }; }),
     body: arr(d.body, 10000).map(x => { if (!isDate(x.date)) fail('peso'); return { id: x.date, date: x.date, kg: opt(x.kg, v => isNum(v, 20, 400), null), waist: opt(x.waist, v => isNum(v, 30, 250), null),
-      chest: opt(x.chest, v => isNum(v, 40, 250), null), arm: opt(x.arm, v => isNum(v, 10, 80), null), thigh: opt(x.thigh, v => isNum(v, 20, 120), null) }; }),
+      chest: opt(x.chest, v => isNum(v, 40, 250), null), arm: opt(x.arm, v => isNum(v, 10, 80), null), thigh: opt(x.thigh, v => isNum(v, 20, 120), null), fat: opt(x.fat, v => isNum(v, 3, 60), null), muscle: opt(x.muscle, v => isNum(v, 10, 150), null) }; }),
   };
 }
 
@@ -402,11 +402,14 @@ function vRest(date) {
 function weekVol(from, to) { let v = 0; for (let d = from; d <= to; d = addDays(d, 1)) for (const x of idx().byDate.get(d) || []) if (isWork(x)) v += (+x.kg || 0) * (+x.reps || 0); return v; }
 function sumCard(M, P) {
   const mon = monday(S.date), wk = weekVol(mon, S.date), lw = weekVol(addDays(mon, -7), addDays(S.date, -7)), wd = lw ? Math.round((wk - lw) / lw * 100) : null;
+  const X = xpStats(), got = X.byDay.get(S.date) || 0, before = X.xp - [...X.byDay].filter(([d]) => d >= S.date).reduce((a, [, g]) => a + g, 0) + 0;
+  const up = levelOf(before).L < levelOf(before + got).L ? levelOf(before + got).L : 0;
   const picks = P ? P.items.filter(x => !x.skip).map(x => nextPick(x, true)).filter(Boolean).join('') : '';
   const dv = M.prevVol != null ? M.vol - M.prevVol : null;
   return `<section class="card pad sum"><p class="big">Sesión completada</p>
   <div class="sumg"><div><span>Duración</span><b class="n">${M.mins != null ? fmtMins(M.mins) : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(M.vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${M.sets}</b></div></div>
   ${dv != null && Math.abs(dv) >= 1 ? `<p class="cmp n"><span class="${dv > 0 ? 'ok' : 'mut'}">${dv > 0 ? '+' : '−'}${nf(Math.abs(dv), 0)} kg de volumen</span> frente a la anterior, el ${esc(fdate(M.prevDate, { day: 'numeric', month: 'short' }))}.</p>` : ''}
+  ${got ? `<p class="cmp n"><span class="ok">+${nf(got, 0)} XP</span>${up ? `. Subes al nivel ${up}.` : ` hoy, nivel ${levelOf(X.xp).L}.`}</p>` : ''}
   ${M.kcal ? `<p class="cmp n">Gasto estimado: <span>${M.kcal} kcal</span>, con tu peso y la intensidad de cada ejercicio.</p>` : ''}
   ${wd != null ? `<p class="cmp n">Esta semana llevas <span class="${wd >= 0 ? 'ok' : 'mut'}">${nf(wk, 0)} kg</span>, ${wd >= 0 ? wd + ' % más' : -wd + ' % menos'} que la semana pasada a estas alturas.</p>` : ''}
   ${picks ? `<p class="lbl" style="margin-top:14px">Para la próxima vez</p><p class="sub" style="margin:0 0 4px">Decide ahora, con la sesión fresca. Se aplica la próxima vez que toque cada ejercicio.</p>${picks}` : ''}
@@ -535,8 +538,9 @@ function swapSheet(i) {
 }
 function measureSheet() { const bs = all('body').filter(b => b.date === today())[0] || {};
   const F = [['waist', 'Cintura'], ['chest', 'Pecho'], ['arm', 'Brazo'], ['thigh', 'Muslo']];
-  openSheet(`<p class="big">Medidas de hoy</p><p class="sub" style="margin:2px 0 10px">En centímetros. Deja vacío lo que no midas.</p>
-  <form id="measform"><div class="meas">${F.map(([k, l]) => `<label><span>${l}</span><input class="pw" name="${k}" type="number" inputmode="decimal" step="0.1" min="10" max="250" value="${bs[k] ?? ''}"></label>`).join('')}</div>
+  openSheet(`<p class="big">Medidas de hoy</p><p class="sub" style="margin:2px 0 10px">Deja vacío lo que no midas.</p>
+  <form id="measform"><p class="lbl" style="margin:0 0 6px">Centímetros</p><div class="meas">${F.map(([k, l]) => `<label><span>${l}</span><input class="pw" name="${k}" type="number" inputmode="decimal" step="0.1" min="10" max="250" value="${bs[k] ?? ''}"></label>`).join('')}</div>
+  <p class="lbl" style="margin:14px 0 6px">Composición, de tu báscula o escáner</p><div class="meas"><label><span>Grasa corporal, %</span><input class="pw" name="fat" type="number" inputmode="decimal" step="0.1" min="3" max="60" value="${bs.fat ?? ''}"></label><label><span>Masa muscular, kg</span><input class="pw" name="muscle" type="number" inputmode="decimal" step="0.1" min="10" max="150" value="${bs.muscle ?? ''}"></label></div>
   <div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" type="submit">Guardar</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`); }
 function howSheet(name) { openSheet(`<p class="big" style="margin-bottom:2px">${esc(name)}</p><p class="sub" style="margin:0 0 6px">Cómo se hace</p>${howHtml(name)}${mkHtml(name, false)}<button class="btn wide" style="margin-top:8px" data-a="sclose">Cerrar</button>`); }
 function pickSheet() {
@@ -763,7 +767,7 @@ function zoneSheet() {
 
 /* ================= Cuerpo y datos ================= */
 function vCuerpo() {
-  const bs = all('body').sort((a, b) => a.date < b.date ? -1 : 1), last = bs[bs.length - 1];
+  const bsAll = all('body').sort((a, b) => a.date < b.date ? -1 : 1), bs = bsAll.filter(b => b.kg != null), last = bs[bs.length - 1];
   const val = S.kg ?? (last ? last.kg : 70), goal = R.goalKg;
   S.chart = bs.length > 1 ? { pts: bs.map(b => ({ d: b.date, y: b.kg })), unit: 'kg', goal: goal || null, label: 'Peso corporal' } : null;
   const left = goal ? val - goal : null;
@@ -777,9 +781,10 @@ function vCuerpo() {
     <div class="step"><button class="btn" data-a="kgd" data-d="-0.1" aria-label="Menos 100 gramos">−</button><div><b>${nf(val, 1)}</b><small>kg</small></div><button class="btn" data-a="kgd" data-d="0.1" aria-label="Más 100 gramos">+</button></div>
     <button class="btn main wide" data-a="savekg">Guardar peso</button></section>
   ${S.chart ? `<section class="card"><p class="lbl">Evolución${goal ? '. La línea discontinua es tu objetivo.' : ''}</p><div class="chart" id="chart"></div></section>` : ''}
+  ${compCard(bsAll, val)}
   ${hist ? `<h2 class="sec">Historial</h2><section class="card">${hist}</section>` : ''}
   ${(() => { const F = [['waist', 'Cintura'], ['chest', 'Pecho'], ['arm', 'Brazo'], ['thigh', 'Muslo']];
-    const rows = F.map(([k, l]) => { const v = bs.filter(b => b[k] != null); if (!v.length) return ''; const a = v[0][k], z = v[v.length - 1][k], d = z - a;
+    const rows = F.map(([k, l]) => { const v = bsAll.filter(b => b[k] != null); if (!v.length) return ''; const a = v[0][k], z = v[v.length - 1][k], d = z - a;
       return `<div class="row"><div class="g"><b>${l}</b><small>${esc(cap(fdate(v[v.length - 1].date, { day: 'numeric', month: 'short' })))}${v.length > 1 && Math.abs(d) >= .1 ? `, ${d > 0 ? '+' : '−'}${nf(Math.abs(d), 1)} desde el ${esc(fdate(v[0].date, { day: 'numeric', month: 'short' }))}` : ''}</small></div><span class="v n">${nf(z, 1)}<small> cm</small></span></div>`; }).join('');
     return `<h2 class="sec">Medidas</h2><section class="card">${rows || '<p class="empty">Cintura, pecho, brazo y muslo. Con una vez al mes basta para ver la tendencia.</p>'}<button class="list-btn" data-a="measure">Anotar medidas de hoy</button></section>`; })()}
   <h2 class="sec">Molestias</h2><section class="card">${pains.join('') || '<p class="empty">Añade las zonas que suelen darte guerra y elige qué hacer con cada ejercicio cuando molesten.</p>'}<button class="list-btn" data-a="zadd">Añadir zona</button>${pains.length ? '<button class="list-btn" data-a="painsheet">Anotar molestias de hoy</button>' : ''}</section>
@@ -842,13 +847,30 @@ function weekInfo(date = today()) {
   for (let k = 0; k < 260; k++, w = addDays(w, -7)) { const c = Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter(d => trained.has(d)).length; if (c >= goal) streak++; else break; }
   return { days, count, goal, streak, trained };
 }
+// Nivel: 10 XP por serie efectiva, 50 por sesión, 25 por récord y 100 por semana cumplida. Se calcula siempre desde tu historial.
+function xpStats() {
+  const I = idx(), key = 'xp|' + (R.weeklyGoal || 5); if (I.hist.has(key)) return I.hist.get(key);
+  const best = new Map(), weeks = new Map(), byDay = new Map(); let xp = 0, prs = 0;
+  for (const d of [...I.byDate.keys()].sort()) {
+    const ws = I.byDate.get(d).filter(isWork); if (!ws.length) continue;
+    let g = 50 + ws.length * 10; const top = new Map();
+    for (const x of ws) { const v = e1(+x.kg || 0, +x.reps || 0); if (v > (top.get(x.ex) || 0)) top.set(x.ex, v); }
+    for (const [ex, v] of top) { const b = best.get(ex) || 0; if (b && v > b + .01) { g += 25; prs++; } if (v > b) best.set(ex, v); }
+    const m = monday(d), c = (weeks.get(m) || 0) + 1; weeks.set(m, c); if (c === (R.weeklyGoal || 5)) g += 100;
+    xp += g; byDay.set(d, g);
+  }
+  const r = { xp, prs, byDay }; I.hist.set(key, r); return r;
+}
+const levelOf = xp => { const L = Math.floor(Math.sqrt(xp / 100)) + 1; return { L, from: 100 * (L - 1) ** 2, to: 100 * L ** 2 }; };
 function weekRow(date = today()) {
   const W = weekInfo(date), t = today(), L = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   const cells = W.days.map((d, i) => { const did = W.trained.has(d), plan = !!codeFor(d);
     return `<span class="wd${did ? ' did' : ''}${d === t ? ' now' : ''}${!did && plan && d >= t ? ' plan' : ''}" aria-label="${esc(fdate(d, { weekday: 'long' }))}: ${did ? 'entrenado' : plan ? 'toca entrenar' : 'descanso'}"><small>${L[i]}</small><i></i></span>`; }).join('');
   const left = Math.max(0, W.goal - W.count);
-  const msg = left ? `${W.count} de ${W.goal} entrenos esta semana.` : 'Objetivo de la semana cumplido.';
-  return `<section class="card week"><div class="wtop"><div><b class="n">${W.count}<small> de ${W.goal}</small></b><span>${msg}</span></div>${W.streak ? `<div class="st"><b class="n">${W.streak}</b><span>${W.streak === 1 ? 'semana' : 'semanas'} de racha</span></div>` : ''}</div><div class="wds">${cells}</div></section>`;
+  const msg = !left ? (W.streak > 1 ? `Semana cumplida: ${W.streak} seguidas.` : 'Objetivo de la semana cumplido.') : W.streak && date === today() ? `${left === 1 ? 'Un entreno más' : left + ' entrenos más'} y la racha sube a ${W.streak + 1} semanas.` : `${W.count} de ${W.goal} entrenos esta semana.`;
+  const X = xpStats(), lv = levelOf(X.xp), pct = Math.round((X.xp - lv.from) / (lv.to - lv.from) * 100);
+  const xpRow = X.xp ? `<div class="xp" role="img" aria-label="Nivel ${lv.L}, ${pct} % hacia el ${lv.L + 1}"><b class="n">Nivel ${lv.L}</b><span class="bar"><i style="width:${pct}%"></i></span><small class="n">${nf(lv.to - X.xp, 0)} XP para el ${lv.L + 1}</small></div>` : '';
+  return `<section class="card week"><div class="wtop"><div><b class="n">${W.count}<small> de ${W.goal}</small></b><span>${msg}</span></div>${W.streak ? `<div class="st"><b class="n">${W.streak}</b><span>${W.streak === 1 ? 'semana' : 'semanas'} de racha</span></div>` : ''}</div><div class="wds">${cells}</div>${xpRow}</section>`;
 }
 function summary(date) {
   const I = idx(); if (I.sum.has(date)) return I.sum.get(date); const r = summary0(date); I.sum.set(date, r); return r;
@@ -1113,6 +1135,8 @@ document.addEventListener('click', async e => {
     case 'swap': S.sheet = { kind: 'swap' }; await mkAlt(); swapSheet(+b.dataset.i); break;
     case 'swapto': { const s = ensureSession(S.date, codeFor(S.date)), P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); s.swap = { ...(s.swap || {}) };
       if (b.dataset.n === x.ex.n) delete s.swap[b.dataset.i]; else s.swap[b.dataset.i] = b.dataset.n; await put('sessions', s); S.open = +b.dataset.i; closeSheet(); break; }
+    case 'compv': S.comp = b.dataset.v; render(); break;
+    case 'goals': S.sheet = { kind: 'goals' }; goalSheet(); break;
     case 'measure': S.sheet = { kind: 'measure' }; measureSheet(); break;
     case 'sharesum': { const M = summary(S.date), c = codeFor(S.date); if (!M) break;
       const txt = `${c && R.sessions[c] ? R.sessions[c].name : 'Entreno'}, ${fdate(S.date)}\n${M.mins != null ? M.mins + ' min, ' : ''}${nf(M.vol, 0)} kg de volumen, ${M.sets} series${M.recs.length ? '\nRécords: ' + M.recs.map(r => r.name + ' ' + fmtSet(r.set, false)).join(', ') : ''}`;
@@ -1141,14 +1165,14 @@ document.addEventListener('click', async e => {
     case 'cloudnow': { const r = await cloudPut(true); toast(r === true ? 'Copia guardada en la nube.' : r || 'No se pudo hacer la copia.'); render(); break; }
     case 'cloudoff': if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar la copia de la nube'; break; }
       try { await cloudDel(); toast('Copia en la nube borrada.'); } catch { toast('Sin conexión: no se pudo borrar.'); } render(); break;
-    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
+    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; { const X = xpStats(), g = X.byDay.get(S.date) || 0; if (g && levelOf(X.xp - g).L < levelOf(X.xp).L && S.date === today()) setTimeout(burst, 350); } if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
     case 'unfinish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = false; s.end = null; idx().sum.delete(S.date); await put('sessions', s); render(); break; }
     case 'mob': { const s = ensureSession(S.date, codeFor(S.date)), k = +b.dataset.k; s.mob = (s.mob || []).includes(k) ? s.mob.filter(v => v !== k) : [...(s.mob || []), k]; await put('sessions', s); render(); break; }
     case 'logprev': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i), pv = x.p.last && x.p.last.sets[+b.dataset.j]; if (!pv) break;
       await saveSet({ id: null, name: x.name, order: +b.dataset.j + 1, kg: +pv.kg || 0, reps: +pv.reps, rir: rirFor(x.ex, P.w), inc: x.ex.inc || 2.5, unit: x.ex.unit, rest: x.ex.rest }); break; }
     case 'goday': S.tab = 'hoy'; S.date = b.dataset.d; S.open = S.focus = null; render(); scrollTo(0, 0); break;
-    case 'kgd': { const bs = all('body').sort((x, y) => x.date < y.date ? -1 : 1); S.kg = Math.min(400, Math.max(20, Math.round(((S.kg ?? (bs.length ? bs[bs.length - 1].kg : 70)) + +b.dataset.d) * 10) / 10)); render(); break; }
-    case 'savekg': { const bs = all('body').sort((x, y) => x.date < y.date ? -1 : 1); const kg = S.kg ?? (bs.length ? bs[bs.length - 1].kg : null); if (kg) { await put('body', { ...(mem.body.get(today()) || {}), id: today(), date: today(), kg }); S.kg = null; toast('Peso guardado.'); render(); } break; }
+    case 'kgd': { const bs = all('body').filter(x => x.kg != null).sort((x, y) => x.date < y.date ? -1 : 1); S.kg = Math.min(400, Math.max(20, Math.round(((S.kg ?? (bs.length ? bs[bs.length - 1].kg : 70)) + +b.dataset.d) * 10) / 10)); render(); break; }
+    case 'savekg': { const bs = all('body').filter(x => x.kg != null).sort((x, y) => x.date < y.date ? -1 : 1); const kg = S.kg ?? (bs.length ? bs[bs.length - 1].kg : null); if (kg) { await put('body', { ...(mem.body.get(today()) || {}), id: today(), date: today(), kg }); S.kg = null; toast('Peso guardado.'); render(); } break; }
     case 'theme': try { localStorage.setItem('theme', b.dataset.v); } catch {} applyTheme(); render(); break;
     case 'expjson': if (await share('entreno-' + today() + '.json', JSON.stringify(backup()), 'application/json')) await markBackup(); break;
     case 'nagoff': try { localStorage.setItem('nag', today()); } catch {} render(); break;
@@ -1193,8 +1217,10 @@ document.addEventListener('submit', async e => {
     if (S.edit.i == null) L.push(ex); else L[S.edit.i] = ex; dismissSheet();
     try { await saveProfile(S.edit.i == null ? 'Ejercicio añadido.' : 'Guardado.'); } catch (err) { toast(err.message || 'No se pudo guardar.'); } return; }
   if (e.target.id === 'swapform') { e.preventDefault(); const n = $('#swapname').value.trim().slice(0, 60); if (!n) return; const i = e.target.dataset.i, s = ensureSession(S.date, codeFor(S.date)); s.swap = { ...(s.swap || {}), [i]: n }; await put('sessions', s); S.open = +i; closeSheet(); return; }
+  if (e.target.id === 'goalform') { e.preventDefault(); const f = new FormData(e.target), num = (k, lo, hi) => { const v = parseFloat(String(f.get(k) || '').replace(',', '.')); return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 10) / 10 : null; };
+    R.goalKg = num('goalKg', 30, 300); R.goalFat = num('goalFat', 3, 60); dismissSheet(); await saveProfile('Objetivos guardados.'); return; }
   if (e.target.id === 'measform') { e.preventDefault(); const f = new FormData(e.target), prev = mem.body.get(today()) || { id: today(), date: today(), kg: null };
-    const obj = { ...prev }; for (const k of ['waist', 'chest', 'arm', 'thigh']) { const v = parseFloat(String(f.get(k) || '').replace(',', '.')); obj[k] = Number.isFinite(v) && v >= 10 && v <= 250 ? Math.round(v * 10) / 10 : null; }
+    const obj = { ...prev }; for (const [k, lo, hi] of [['waist', 30, 250], ['chest', 40, 250], ['arm', 10, 80], ['thigh', 20, 120], ['fat', 3, 60], ['muscle', 10, 150]]) { const v = parseFloat(String(f.get(k) || '').replace(',', '.')); obj[k] = Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 10) / 10 : null; }
     await put('body', obj); closeSheet(); toast('Medidas guardadas.'); return; }
   if (e.target.id === 'cloudform') { e.preventDefault(); return cloudSubmit(); }
   if (e.target.id !== 'passform') return; e.preventDefault();
@@ -1345,6 +1371,25 @@ async function cloudSubmit() {
   } catch (e) { cloudSheet(e.message || 'No se pudo.'); }
 }
 setInterval(() => { const e = $('#dur'); if (e && e.dataset.t0 && !document.hidden) e.textContent = fmtMins(Math.max(0, Math.round((Date.now() - +e.dataset.t0) / 60000))); }, 15000);
+
+/* ================= composición corporal: ahora y objetivo ================= */
+function compCard(bs, kgNow) {
+  const F = bs.filter(b => b.fat != null), M = bs.filter(b => b.muscle != null), lf = F[F.length - 1], lm = M[M.length - 1];
+  const goal = S.comp === 'goal', gk = R.goalKg, gf = R.goalFat;
+  const ch = (arr, k) => arr.length > 1 ? arr[arr.length - 1][k] - arr[0][k] : null, chs = (d, u) => d != null && Math.abs(d) >= .1 ? `<small class="n mut">${d > 0 ? '+' : '−'}${nf(Math.abs(d), 1)}${u} desde el ${esc(fdate((u === ' %' ? F : M)[0].date, { day: 'numeric', month: 'short' }))}</small>` : '';
+  if (!lf && !lm && !gk && !gf) return `<h2 class="sec">Composición</h2><section class="card"><p class="empty">Anota tu grasa corporal y masa muscular de la báscula o del escáner para ver si ganas músculo y no solo peso.</p><button class="list-btn" data-a="measure">Anotar composición</button><button class="list-btn" data-a="goals">Poner objetivos</button></section>`;
+  const cell = (v, u, l, sub) => `<div><b class="n">${v == null ? '–' : nf(v, 1)}<small>${u}</small></b><span>${l}</span>${sub || ''}</div>`;
+  const body = goal
+    ? `<div class="comp">${cell(gk, ' kg', 'Peso objetivo', gk && kgNow ? `<small class="n mut">${Math.abs(kgNow - gk) < .05 ? 'Conseguido' : (kgNow > gk ? 'Faltan ' : 'Sobran ') + nf(Math.abs(kgNow - gk), 1) + ' kg'}</small>` : '')}${cell(gf, ' %', 'Grasa objetivo', gf && lf ? `<small class="n mut">${Math.abs(lf.fat - gf) < .05 ? 'Conseguido' : (lf.fat > gf ? 'Faltan ' : 'Sobran ') + nf(Math.abs(lf.fat - gf), 1) + ' puntos'}</small>` : '')}</div>`
+    : `<div class="comp">${cell(lf && lf.fat, ' %', 'Grasa corporal', chs(ch(F, 'fat'), ' %'))}${cell(lm && lm.muscle, ' kg', 'Masa muscular', chs(ch(M, 'muscle'), ' kg'))}</div>`;
+  return `<h2 class="sec">Composición</h2><section class="card pad"><div class="seg c2" role="group" aria-label="Qué ver"><button class="btn${goal ? '' : ' on'}" data-a="compv" data-v="now" aria-pressed="${!goal}">Ahora</button><button class="btn${goal ? ' on' : ''}" data-a="compv" data-v="goal" aria-pressed="${goal}">Objetivo</button></div>${body}
+  <button class="list-btn" style="padding-bottom:0" data-a="${goal ? 'goals' : 'measure'}">${goal ? 'Cambiar objetivos' : 'Anotar composición de hoy'}</button></section>`;
+}
+function goalSheet() {
+  openSheet(`<p class="big">Objetivos</p><p class="sub" style="margin:2px 0 10px">Deja vacío lo que no quieras marcar.</p>
+  <form id="goalform"><div class="meas"><label><span>Peso, kg</span><input class="pw" name="goalKg" type="number" inputmode="decimal" step="0.1" min="30" max="300" value="${R.goalKg ?? ''}"></label><label><span>Grasa corporal, %</span><input class="pw" name="goalFat" type="number" inputmode="decimal" step="0.1" min="3" max="60" value="${R.goalFat ?? ''}"></label></div>
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" type="submit">Guardar</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`);
+}
 
 /* ================= arranque ================= */
 (async () => {
