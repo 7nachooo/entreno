@@ -72,6 +72,15 @@ button.row:active,.link:active,.alt:active,#tabs button:active{opacity:.55}
 .ex h2{margin:0;font-size:1.18rem;font-weight:600}
 .card.ex{padding:16px}
 .ex .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ex.long .top{position:sticky;top:calc(env(safe-area-inset-top) + 44px);z-index:3;background:var(--card);margin:-16px -14px 0;padding:16px 14px 8px;border-radius:20px 20px 0 0;align-items:center}
+.ex.long .top .pos{flex:none;font-size:.82rem;font-weight:600;color:var(--sec);background:var(--fill);border-radius:999px;padding:3px 9px}
+.nextp{margin-top:4px}.nextp>b{display:block;margin-top:12px;font-weight:600}.nextp>small{display:block;color:var(--sec);font-size:.82rem;margin-bottom:6px}
+.nextp .seg{margin:0}.nextp .seg .btn{min-height:46px;line-height:1.15}.nextp .seg .btn small{font-size:.62rem;color:var(--acc);opacity:1}
+.ex.cur{scroll-margin-top:calc(env(safe-area-inset-top) + 56px)}
+#backpill{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 52px);z-index:35;transform:translate(-50%,-12px);opacity:0;pointer-events:none;max-width:calc(100vw - 48px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:9px 16px;border:0;border-radius:999px;background:var(--klein);color:#fff;font:600 .88rem/1.2 inherit;box-shadow:0 6px 18px rgba(0,0,0,.25);transition:transform 220ms cubic-bezier(.2,.9,.3,1.2),opacity 160ms ease-out}
+#backpill.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+@media (prefers-reduced-motion:reduce){#backpill{transition:opacity 120ms linear}}
+.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}
 .ex .alt{color:var(--acc);font-size:.88rem;min-height:32px}
 .ex .target{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:6px}
 .ex .target b{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;font-size:2rem;font-weight:700;line-height:1.1}
@@ -140,6 +149,13 @@ h2.sec{font-size:1.3rem;font-weight:700;margin:12px 4px 10px}
 #sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--track);margin:0 auto 14px}
 #sheet .in .btn:not(.main):not(.on){background:var(--fill)}
 [data-theme=light] #sheet .in .seg{background:rgba(118,118,128,.12)}
+.seg.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gseg{margin:12px 0 4px}
+.gset{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:8px}
+.gst{display:grid;gap:6px;text-align:center}.gst>span{font-size:.75rem;color:var(--sec)}
+.gst>div{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;background:var(--fill);border-radius:12px;padding:2px}
+.gst .btn{min-height:44px;padding:0;background:none;border:0;font-size:1.3rem;font-weight:500;color:var(--acc)}
+.gst b{font-size:1.15rem;font-weight:700;white-space:nowrap}.gst b small{font-size:.7rem;font-weight:500;color:var(--sec)}
+.gsub{margin:10px 2px 2px;font-size:.82rem}.gsub .link{font-size:.82rem;min-height:0;padding:0}
 .step{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;align-items:center;margin:10px 0}
 .step .btn{min-height:56px;font-size:1.5rem;font-weight:500;padding:0;border-radius:999px}
 .step div{text-align:center}

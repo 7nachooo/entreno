@@ -32,6 +32,11 @@ const isStr = (v, max = 120) => typeof v === 'string' && v.length <= max;
 const isNum = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(dt(v));
 const isId = v => typeof v === 'string' && /^[\w.:-]{1,80}$/u.test(v.normalize('NFC').replace(/[^\x00-\x7F]/g, 'x'));
+const adjMap = m => { const o = {}; if (!m || typeof m !== 'object' || Array.isArray(m)) return o;
+  for (const [k, v] of Object.entries(m).slice(0, 40)) if (/^\d{1,2}$/.test(k) && v && isNum(v.n, 1, 12) && isNum(v.reps, 1, 600) && (v.kg === null || isNum(v.kg, 0, 1000)))
+    o[k] = { n: Math.round(v.n), reps: Math.round(v.reps), kg: v.kg === null ? null : Math.round(v.kg * 100) / 100 };
+  return o; };
+const nextMap = m => Object.fromEntries(Object.entries(strMap(m)).filter(([, v]) => ['up', 'keep', 'down'].includes(v)));
 const isTime = v => isStr(v, 40) && !isNaN(Date.parse(v));
 const fail = what => { throw new Error('Archivo no válido: ' + what); };
 const strList = (a, max = 20) => Array.isArray(a) ? a.filter(x => isStr(x, 80)).slice(0, max) : [];
@@ -109,7 +114,7 @@ function cleanData(d) {
   return {
     sessions: arr(d.sessions, 5000).map(x => { if (!isDate(x.date)) fail('sesión'); return { id: x.date, date: x.date, code: x.code === null ? null : opt(x.code, v => /^[A-Za-z0-9_-]{1,12}$/.test(v), undefined),
       cinta: opt(x.cinta, v => isNum(v, 0, 300), 0), energia: opt(x.energia, v => isNum(v, 1, 5), null), sueno: opt(x.sueno, v => isNum(v, 1, 5), null), nota: opt(x.nota, v => isStr(v, 2000), ''),
-      alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true, start: opt(x.start, isTime, null), end: opt(x.end, isTime, null),
+      alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true, start: opt(x.start, isTime, null), end: opt(x.end, isTime, null), adj: adjMap(x.adj), next: nextMap(x.next),
       notes: strMap(x.notes), swap: Object.fromEntries(Object.entries(strMap(x.swap)).filter(([k]) => /^\d{1,2}$/.test(k))),
       mob: Array.isArray(x.mob) ? x.mob.filter(v => isNum(v, 0, 7) && Number.isInteger(v)).slice(0, 8) : [] }; }),
     sets: arr(d.sets, 100000).map(x => { if (!isId(x.id) || !isDate(x.date) || !isStr(x.ex, 80)) fail('serie');
@@ -206,7 +211,25 @@ function nextWeight(name, top, inc) {
   if (seen.length && seen[0] - top <= Math.max(inc, 2.5) * 3) return seen[0];
   return inc ? top + inc : top;
 }
+// Lo que decidiste al terminar el ejercicio la última vez manda sobre la propuesta automática
 function proposal(ex, name, date, n) {
+  const p = proposal0(ex, name, date, n), L = p.last; if (!L || !ex.inc || ex.unit === 's') return p;
+  const ch = ((session(L.date) || {}).next || {})[name]; if (!ch) return p;
+  const top = Math.max(...L.sets.map(x => +x.kg || 0)); if (!top) return p;
+  if (ch === 'up') return { ...p, kg: Math.round((top + ex.inc) * 100) / 100, reps: Array(n).fill(ex.lo || p.reps[0]), up: true, down: false, chosen: true };
+  if (ch === 'down') return { ...p, kg: Math.max(0, Math.round((top - ex.inc) * 100) / 100), reps: Array(n).fill(ex.lo || p.reps[0]), up: false, down: false, chosen: true };
+  return { ...p, kg: top, reps: p.kg === top ? p.reps : Array.from({ length: n }, (_, j) => Math.min(ex.hi || 99, (L.sets[j] || L.sets[L.sets.length - 1]).reps + 1)), up: false, down: false, chosen: true };
+}
+function nextAuto(x) { const r = proposal0(x.ex, x.name, addDays(S.date, 1), x.n); return r.up ? 'up' : r.down ? 'down' : 'keep'; }
+function nextPick(x, withName) {
+  const { ex, name, done } = x; if (!ex.inc || ex.unit === 's' || !done.length || freeSlot(x) >= 0) return '';
+  const top = Math.max(...done.map(d => +d.kg || 0)); if (!top) return '';
+  const auto = nextAuto(x), cur = ((session(S.date) || {}).next || {})[name] || auto, inc = ex.inc;
+  const opt = (v, t, kg) => `<button class="btn${cur === v ? ' on' : ''}" data-a="nextp" data-n="${esc(name)}" data-v="${v}" aria-pressed="${cur === v}">${t} ${nf(kg, 2)}<small>${v === auto ? 'sugerido' : '&nbsp;'}</small></button>`;
+  return `<div class="nextp">${withName ? `<b>${esc(name)}</b><small class="n">${esc(setsTxt(done))}</small>` : '<p class="lbl" style="margin:14px 0 6px">La próxima vez</p>'}
+  <div class="seg c3">${opt('down', 'Bajar a', Math.max(0, top - inc))}${opt('keep', 'Mantener', top)}${opt('up', 'Subir a', top + inc)}</div></div>`;
+}
+function proposal0(ex, name, date, n) {
   const h = history(name, date), last = h[h.length - 1];
   if (!last) return { kg: ex.inc === 0 ? 0 : null, reps: Array(n).fill(ex.lo || ex.hi || 10), last: null, up: false };
   const top = Math.max(...last.sets.map(s => +s.kg || 0)), atTop = last.sets.filter(s => (+s.kg || 0) === top);
@@ -248,7 +271,11 @@ const velocity = hist => { if (hist.length < 2) return 0; const a = hist[0], b =
 /* ================= barra "Ahora": siguiente serie o descanso ================= */
 let rT = 0, actx = null;
 function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .25); } catch {} }
-function startRest(sec) { S.rest = { end: Date.now() + sec * 1000, total: sec * 1000, beeped: false }; pushRest(); clearInterval(rT); rT = setInterval(tick, 250); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} renderDock(); }
+const restPrefs = () => (mem.meta.get('rest') || {}).data || {};
+const restFor = (name, sec) => { const v = restPrefs()[name]; return isNum(v, 15, 900) ? v : sec; };
+async function rememberRest(d) { const r = S.rest; if (!r || !r.name) return; r.base = Math.max(15, Math.min(900, (r.base || 90) + d));
+  const m = { ...restPrefs(), [r.name]: r.base }; const keys = Object.keys(m); if (keys.length > 80) delete m[keys[0]]; await put('meta', { id: 'rest', data: m }); }
+function startRest(sec, name) { S.rest = { end: Date.now() + sec * 1000, total: sec * 1000, beeped: false, name, base: sec }; pushRest(); clearInterval(rT); rT = setInterval(tick, 250); try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} renderDock(); }
 function stopRest() { if (S.rest) { S.rest = null; pushRest(); } S.rest = null; clearInterval(rT); renderDock(); }
 function tick() {
   if (!S.rest) return; const left = Math.round((S.rest.end - Date.now()) / 1000);
@@ -281,7 +308,7 @@ function renderDock() {
 /* ================= pantalla Hoy ================= */
 function plan(date) {
   const code = codeFor(date); if (!code || !R.sessions[code]) return null;
-  const ses = R.sessions[code], w = cycleWeek(date), s = session(date), alt = (s && s.alt) || {}, swap = (s && s.swap) || {};
+  const ses = R.sessions[code], w = cycleWeek(date), s = session(date), alt = (s && s.alt) || {}, swap = (s && s.swap) || {}, adj = (s && s.adj) || {};
   let g = 0; const grp = ses.ex.map((e, i) => { const id = g; if (!e.ss) g++; return id; });
   const pains = Object.fromEntries(ZN().map(z => [z, (painToday(date, z) || {}).v || 0]));
   const has = (list, name) => (list || []).some(k => name.includes(k)), dl = deloadOn(date);
@@ -294,9 +321,10 @@ function plan(date) {
       for (const [k, t] of Object.entries(z.notes || {})) if (name.includes(k)) { note = t; hurt = true; }
       if (has(z.lighter, name)) { lighter = true; hurt = true; }
     }
-    const n = dl ? Math.ceil(setsFor(ex, w) / 2) : setsFor(ex, w), p = proposal(ex, name, date, n);
+    let n = dl ? Math.ceil(setsFor(ex, w) / 2) : setsFor(ex, w); const p = proposal(ex, name, date, n);
     if (lighter && p.kg) { p.kg = Math.max(0, p.kg - (ex.inc || 2.5)); p.up = false; }
     if (dl && p.kg && ex.inc) { p.kg = roundTo(p.kg * .9, ex.inc); p.up = p.down = false; }
+    const a = adj[i]; if (a) { n = a.n; if (a.kg !== null) p.kg = a.kg; p.reps = Array(n).fill(a.reps); p.up = p.down = false; p.adj = true; }
     return { i, ex, name, n, p, note, hurt, skip, g: grp[i], swapped: Object.hasOwn(swap, String(i)), done: setsOn(date, name) };
   });
   return { code, ses, w, items, pains, dl };
@@ -340,9 +368,11 @@ function vHoy() {
   const prog = `<section class="card live"><div><span>Duración</span><b class="n" id="dur"${running ? ` data-t0="${t0}"` : ''}>${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
   <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${P.dl ? 'Semana de descarga: la mitad de las series, un 10 % menos de peso y RIR 3 o más.' : rirTxt(P.w)}</p>${startB}</section>`;
   const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
-  const cards = P.items.map((x, k) => x.skip ? exCard(P, x, k) : x.i === show ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
+  const rank = x => x.i === show ? 0 : x.i === S.justDone && !x.skip ? 1 : x.skip ? 4 : freeSlot(x) < 0 && x.done.length ? 3 : 2;
+  const cards = P.items.map((x, k) => ({ x, k })).sort((a, b) => rank(a.x) - rank(b.x) || a.k - b.k)
+    .map(({ x, k }) => x.skip ? exCard(P, x, k) : x.i === show || (x.i === S.justDone && rank(x) === 1) ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
   const fin = (s && s.fin) || (!cur && done > 0), SM = fin ? summary(date) : null;
-  const allDone = SM ? sumCard(SM) : '';
+  const allDone = SM ? sumCard(SM, P) : '';
   const c = s ? s.cinta : 0;
   const tail = `<h2 class="sec">Al terminar</h2>
   <section class="card"><p class="lbl">Cinta inclinada, en minutos</p><div class="seg c6">${[0, 10, 15, 20, 25, 30].map(m => `<button class="btn${s && s.cintaSet && c === m ? ' on' : ''}" data-a="cinta" data-v="${m}" aria-pressed="${!!(s && s.cintaSet && c === m)}">${m}</button>`).join('')}</div></section>
@@ -368,12 +398,17 @@ function vRest(date) {
   ${NP ? `<h2 class="sec">${esc(when)}: ${esc(NP.ses.name)}</h2><section class="card">${rows}</section>` : ''}
   <button class="btn wide" data-a="pick">Entrenar hoy igualmente</button>`;
 }
-function sumCard(M) {
+function weekVol(from, to) { let v = 0; for (let d = from; d <= to; d = addDays(d, 1)) for (const x of idx().byDate.get(d) || []) if (isWork(x)) v += (+x.kg || 0) * (+x.reps || 0); return v; }
+function sumCard(M, P) {
+  const mon = monday(S.date), wk = weekVol(mon, S.date), lw = weekVol(addDays(mon, -7), addDays(S.date, -7)), wd = lw ? Math.round((wk - lw) / lw * 100) : null;
+  const picks = P ? P.items.filter(x => !x.skip).map(x => nextPick(x, true)).filter(Boolean).join('') : '';
   const dv = M.prevVol != null ? M.vol - M.prevVol : null;
   return `<section class="card pad sum"><p class="big">Sesión completada</p>
   <div class="sumg"><div><span>Duración</span><b class="n">${M.mins != null ? fmtMins(M.mins) : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(M.vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${M.sets}</b></div></div>
   ${dv != null && Math.abs(dv) >= 1 ? `<p class="cmp n"><span class="${dv > 0 ? 'ok' : 'mut'}">${dv > 0 ? '+' : '−'}${nf(Math.abs(dv), 0)} kg de volumen</span> frente a la anterior, el ${esc(fdate(M.prevDate, { day: 'numeric', month: 'short' }))}.</p>` : ''}
   ${M.kcal ? `<p class="cmp n">Gasto estimado: <span>${M.kcal} kcal</span>, con tu peso y la intensidad de cada ejercicio.</p>` : ''}
+  ${wd != null ? `<p class="cmp n">Esta semana llevas <span class="${wd >= 0 ? 'ok' : 'mut'}">${nf(wk, 0)} kg</span>, ${wd >= 0 ? wd + ' % más' : -wd + ' % menos'} que la semana pasada a estas alturas.</p>` : ''}
+  ${picks ? `<p class="lbl" style="margin-top:14px">Para la próxima vez</p><p class="sub" style="margin:0 0 4px">Decide ahora, con la sesión fresca. Se aplica la próxima vez que toque cada ejercicio.</p>${picks}` : ''}
   <button class="list-btn" style="padding-bottom:0" data-a="sharesum">Compartir resumen</button>
   ${M.recs.length ? `<p class="lbl" style="margin-top:14px">${M.recs.length === 1 ? 'Récord de hoy' : M.recs.length + ' récords hoy'}</p>${M.recs.map(r => `<div class="row"><div class="g"><b>${esc(r.name)}</b></div><span class="v n recc">${esc(fmtSet(r.set, false))}</span></div>`).join('')}` : ''}</section>`;
 }
@@ -411,16 +446,22 @@ function exCard(P, x, k, isCur) {
     <button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" aria-label="Cambiar peso y repeticiones de la serie ${j + 1}">${isS || bw ? '–' : p.kg == null ? '' : nf(p.kg, 2)}</button><button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" tabindex="-1" aria-hidden="true">${pr}</button>
     <button class="chk" data-a="log" data-i="${x.i}" data-j="${j}" aria-label="Marcar serie ${j + 1} como hecha"></button></div>`;
   }).join('');
+  const grouped = S.grp && S.grp.has(x.i), pend = count - done.length, gr = p.reps[done.length] ?? p.reps[p.reps.length - 1] ?? ex.lo ?? 8;
+  const seg = `<div class="seg c2 gseg" role="group" aria-label="Cómo editar las series"><button class="btn${grouped ? '' : ' on'}" data-a="grp" data-i="${x.i}" data-v="0" aria-pressed="${!grouped}">Serie a serie</button><button class="btn${grouped ? ' on' : ''}" data-a="grp" data-i="${x.i}" data-v="1" aria-pressed="${grouped}">Agrupadas</button></div>`;
+  const gst = (f, val, unit, lbl) => `<div class="gst"><span>${lbl}</span><div><button class="btn" data-a="gadj" data-i="${x.i}" data-f="${f}" data-d="-1" aria-label="Menos ${lbl.toLowerCase()}">−</button><b class="n">${val}${unit ? `<small> ${unit}</small>` : ''}</b><button class="btn" data-a="gadj" data-i="${x.i}" data-f="${f}" data-d="1" aria-label="Más ${lbl.toLowerCase()}">+</button></div></div>`;
+  const gview = `<div class="gset">${gst('n', count, '', 'Series')}${isS || bw ? '' : gst('kg', p.kg == null ? '–' : nf(p.kg, 2), '', 'Peso, kg')}${gst('reps', gr, isS ? 's' : '', isS ? 'Segundos' : 'Reps')}</div>
+  <p class="sub gsub">${done.length ? `Hechas: ${esc(setsTxt(done))}. ` : ''}${pend > 0 ? `Cambia ${pend === 1 ? 'la serie que falta' : 'las ' + pend + ' series que faltan'} a la vez.` : 'No quedan series por hacer.'}${p.adj ? ` <button class="link" data-a="greset" data-i="${x.i}">Volver a lo propuesto</button>` : ''}</p>`;
   const cellify = h => h.replace(/<(span|button) class="(num|prev|val|chk)/g, '<$1 role="cell" class="$2');
-  const dots = `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span role="columnheader">Serie</span><span role="columnheader">Anterior</span><span role="columnheader">${isS ? '' : 'kg'}</span><span role="columnheader">${isS ? 's' : 'Reps'}</span><span role="columnheader"><span class="vh">Hecha</span></span></div>${cellify(warmRows + rows)}</div>
+  const dots = grouped ? seg + gview : seg + `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span role="columnheader">Serie</span><span role="columnheader">Anterior</span><span role="columnheader">${isS ? '' : 'kg'}</span><span role="columnheader">${isS ? 's' : 'Reps'}</span><span role="columnheader"><span class="vh">Hecha</span></span></div>${cellify(warmRows + rows)}</div>
   <button class="list-btn add" data-a="log" data-i="${x.i}" data-j="${count}" data-new="1">Añadir serie</button>`;
   const ses = session(S.date), myNote = ses && ses.notes && ses.notes[name], lastNote = prevNote(name, S.date);
   const mates = P.items.filter(y => y.g === x.g && y !== x);
   const howB = `<div class="links">${howOf(name) || mkOf(name) ? `<button class="howb" data-a="how" data-n="${esc(name)}">Cómo se hace</button>` : ''}<button class="howb" data-a="note" data-n="${esc(name)}">${myNote ? 'Editar nota' : 'Nota'}</button><button class="howb" data-a="swap" data-i="${x.i}">Cambiar</button></div>
   ${mates.length ? `<p class="note">Superserie con ${esc(mates.map(m => m.name).join(' y '))}: alterna una serie de cada.</p>` : ''}
   ${myNote ? `<p class="exnote">${esc(myNote)}</p>` : lastNote ? `<p class="note">La última vez: ${esc(lastNote)}</p>` : ''}`;
-  return `<section class="card ex${isCur ? ' cur' : ''}"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
-  <div class="target">${target}</div>${p.down ? `<p class="note">Dos sesiones por debajo de ${ex.lo} repeticiones con ${nf(p.kg + ex.inc, 2)} kg. Baja ${nf(ex.inc, 2)} kg, completa el rango y vuelve a subir desde ahí.</p>` : ''}${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${dots}</section>`;
+  const long = isCur && count >= 4, pos = Math.min(count, done.length + 1);
+  return `<section class="card ex${isCur ? ' cur' : ''}${long ? ' long' : ''}"><div class="top"><h2>${esc(name)}</h2>${long ? `<span class="pos n" aria-label="Serie ${pos} de ${count}">${pos}/${count}</span>` : ''}${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
+  <div class="target">${target}</div>${p.down ? `<p class="note">Dos sesiones por debajo de ${ex.lo} repeticiones con ${nf(p.kg + ex.inc, 2)} kg. Baja ${nf(ex.inc, 2)} kg, completa el rango y vuelve a subir desde ahí.</p>` : ''}${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${p.chosen && !done.length ? '<p class="note">Lo decidiste al terminar la última vez.</p>' : ''}${dots}${nextPick(x)}</section>`;
 }
 
 /* ================= hoja inferior ================= */
@@ -917,6 +958,13 @@ function updateBar() {
   bar.style.opacity = p; bar.style.pointerEvents = p > .5 ? 'auto' : 'none'; bar.setAttribute('aria-hidden', p > .5 ? 'false' : 'true');
 }
 addEventListener('scroll', updateBar, { passive: true });
+let pillF = 0;
+function updatePill() { pillF = 0; let p = $('#backpill'); const c = S.tab === 'hoy' && !$('#sheet:not([hidden])') && $('.ex.cur');
+  const away = c && (() => { const r = c.getBoundingClientRect(); return r.bottom < 70 || r.top > innerHeight - 140; })();
+  if (!p) { if (!away) return; p = document.createElement('button'); p.id = 'backpill'; p.dataset.a = 'gocur'; document.body.append(p); }
+  if (away) p.textContent = 'Volver a ' + c.querySelector('h2').textContent;
+  p.classList.toggle('on', !!away); p.tabIndex = away ? 0 : -1; p.setAttribute('aria-hidden', String(!away)); }
+addEventListener('scroll', () => { if (!pillF) pillF = requestAnimationFrame(updatePill); }, { passive: true });
 let viewAnim = null;
 function setViewX(x) { const v = $('#view'), W = innerWidth; v.style.transform = x ? `translate3d(${x}px,0,0)` : ''; v.style.opacity = x > 0 ? 1 - Math.min(.6, x / W) : 1; }
 function slideView(f, v = 0) { if (viewAnim) viewAnim.stop(); viewAnim = spring({ from: innerWidth * f, to: 0, v, response: .38, damping: 1, onUpdate: setViewX }); }
@@ -960,12 +1008,30 @@ async function saveSet(st) {
   if (!obj.t) delete obj.t;
   await put('sets', obj);
   if (!st.id && st.t !== 'w') { S.open = null;
+    { const P1 = plan(S.date), it = P1 && P1.items.find(x => x.name === st.name); S.justDone = it && freeSlot(it) < 0 ? it.i : null; }
     const P2 = plan(S.date), me = P2 && P2.items.find(x => x.name === st.name), mates = me ? P2.items.filter(x => x.g === me.g && x !== me && !x.skip) : [];
     if (mates.some(m => freeSlot(m) >= 0 && m.done.length < me.done.length)) { stopRest(); toast('Superserie: ahora ' + mates.find(m => freeSlot(m) >= 0 && m.done.length < me.done.length).name); }
-    else startRest(st.rest || 90); }
-  if (st.t !== 'w' && prev && e1(obj.kg, obj.reps) > prev + .01) toast('Récord en ' + st.name);
+    else startRest(restFor(st.name, st.rest || 90), st.name); }
+  if (st.t !== 'w' && prev && e1(obj.kg, obj.reps) > prev + .01) { toast('Récord en ' + st.name); burst(); }
   if (all('sets').filter(x => x.date === today()).length === 1) syncPush(true); else { clearTimeout(S.wT); S.wT = setTimeout(() => writeNotif(), 1500); }
   render();
+}
+// Celebración de récord: partículas que salen del último toque. Nada si el sistema pide reducir el movimiento.
+let lastTap = null; document.addEventListener('pointerdown', e => { lastTap = [e.clientX, e.clientY]; }, true);
+function burst() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas'), dpr = Math.min(3, devicePixelRatio || 1), W = innerWidth, H = innerHeight; c.className = 'burst'; c.width = W * dpr; c.height = H * dpr; c.setAttribute('aria-hidden', 'true'); document.body.append(c);
+  const g = c.getContext('2d'); g.scale(dpr, dpr); const cs = getComputedStyle(document.documentElement), cols = ['--rec', '--acc', '--done'].map(v => cs.getPropertyValue(v).trim() || '#3D6BFF');
+  const [x0, y0] = lastTap || [W / 2, H * .7];
+  const ps = Array.from({ length: 70 }, () => { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = 260 + Math.random() * 520;
+    return { x: x0, y: y0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 2 + Math.random() * 3.5, c: cols[Math.random() * cols.length | 0], rot: Math.random() * 6, vr: (Math.random() - .5) * 14, sq: Math.random() < .5 }; });
+  let t0 = null, prevT = null;
+  const step = t => { if (t0 == null) t0 = prevT = t; const dt = Math.min(.033, (t - prevT) / 1000), life = (t - t0) / 1100; prevT = t; g.clearRect(0, 0, W, H);
+    for (const q of ps) { q.vy += 1300 * dt; q.vx *= .985; q.x += q.vx * dt; q.y += q.vy * dt; q.rot += q.vr * dt;
+      g.globalAlpha = Math.max(0, 1 - life * life); g.fillStyle = q.c; g.save(); g.translate(q.x, q.y); g.rotate(q.rot);
+      if (q.sq) g.fillRect(-q.r, -q.r * .5, q.r * 2, q.r); else { g.beginPath(); g.arc(0, 0, q.r * .8, 0, 6.283); g.fill(); } g.restore(); }
+    if (life < 1) requestAnimationFrame(step); else c.remove(); };
+  requestAnimationFrame(step);
 }
 document.addEventListener('click', async e => {
   const tb = e.target.closest('#tabs button'); if (tb) { S.tab = tb.dataset.tab; S.ex = ''; S.edit = null; render(); scrollTo(0, 0); return; }
@@ -999,8 +1065,8 @@ document.addEventListener('click', async e => {
     case 'setdate': S.date = b.dataset.d; S.open = S.focus = null; closeSheet(); break;
     case 'cinta': { const s = ensureSession(S.date, codeFor(S.date)); s.cinta = +b.dataset.v; s.cintaSet = true; await put('sessions', s); render(); break; }
     case 'sens': { const s = ensureSession(S.date, codeFor(S.date)); s[b.dataset.k] = s[b.dataset.k] === +b.dataset.v ? null : +b.dataset.v; await put('sessions', s); render(); break; }
-    case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); pushRest(); } break;
-    case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.total = Math.max(S.rest.total, S.rest.end - Date.now()); pushRest(); S.rest.beeped = false; renderDock(); } break;
+    case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); pushRest(); rememberRest(-15); } break;
+    case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.total = Math.max(S.rest.total, S.rest.end - Date.now()); pushRest(); S.rest.beeped = false; renderDock(); rememberRest(15); } break;
     case 'rest-x': stopRest(); break;
     case 'openex': S.ex = b.dataset.n; S.metric = 'e1'; render(); scrollTo(0, 0); slideView(1); break;
     case 'closeex': S.ex = ''; render(); slideView(-.3); break;
@@ -1050,6 +1116,17 @@ document.addEventListener('click', async e => {
       try { await navigator.clipboard.writeText(txt); toast('Resumen copiado.'); } catch { toast('No se pudo compartir.'); } break; }
     case 'awake': try { localStorage.setItem('awake', b.dataset.v); } catch {} keepAwake(); render(); break;
     case 'how': S.sheet = { kind: 'how' }; howSheet(b.dataset.n); break;
+    case 'nextp': { const s = ensureSession(S.date, codeFor(S.date)); s.next = { ...(s.next || {}), [b.dataset.n]: b.dataset.v }; await put('sessions', s); render(); break; }
+    case 'gocur': { const c = $('.ex.cur'); if (c) c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
+    case 'grp': S.grp = S.grp || new Set(); b.dataset.v === '1' ? S.grp.add(+b.dataset.i) : S.grp.delete(+b.dataset.i); render(); break;
+    case 'gadj': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); if (!x) break;
+      const s = ensureSession(S.date, codeFor(S.date)), d = +b.dataset.d, f = b.dataset.f, isS = x.ex.unit === 's', dn = x.done.length;
+      const cur = { n: Math.max(x.n, dn), kg: x.p.kg == null ? null : x.p.kg, reps: x.p.reps[dn] ?? x.p.reps[x.p.reps.length - 1] ?? x.ex.lo ?? 8 };
+      if (f === 'n') cur.n = Math.min(12, Math.max(1, dn, cur.n + d));
+      if (f === 'kg') cur.kg = Math.max(0, Math.round(((cur.kg ?? 0) + d * (x.ex.inc || 2.5)) * 100) / 100);
+      if (f === 'reps') cur.reps = Math.min(isS ? 600 : 100, Math.max(1, cur.reps + d * (isS ? 5 : 1)));
+      s.adj = { ...(s.adj || {}), [x.i]: cur }; await put('sessions', s); render(); break; }
+    case 'greset': { const s = ensureSession(S.date, codeFor(S.date)); s.adj = { ...(s.adj || {}) }; delete s.adj[b.dataset.i]; await put('sessions', s); render(); break; }
     case 'sstart': { const s = ensureSession(S.date, codeFor(S.date)); s.start = new Date().toISOString(); s.end = null; await put('sessions', s); render(); break; }
     case 'deload': await put('meta', { id: 'deload', data: { from: monday(today()) } }); toast('Semana de descarga: la mitad de las series y un 10 % menos de peso.'); render(); break;
     case 'deloadno': case 'deloadoff': await put('meta', { id: 'deload', data: { snooze: today() } }); render(); break;
