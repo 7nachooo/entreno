@@ -114,7 +114,7 @@ function cleanData(d) {
   const alt = o => { const out = {}; if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (/^\d{1,2}$/.test(k) && typeof v === 'boolean') out[k] = v; return out; };
   return {
     sessions: arr(d.sessions, 5000).map(x => { if (!isDate(x.date)) fail('sesión'); return { id: x.date, date: x.date, code: x.code === null ? null : opt(x.code, v => /^[A-Za-z0-9_-]{1,12}$/.test(v), undefined),
-      cinta: opt(x.cinta, v => isNum(v, 0, 300), 0), energia: opt(x.energia, v => isNum(v, 1, 5), null), sueno: opt(x.sueno, v => isNum(v, 1, 5), null), nota: opt(x.nota, v => isStr(v, 2000), ''),
+      cinta: opt(x.cinta, v => isNum(v, 0, 300), 0), energia: opt(x.energia, v => isNum(v, 1, 5), null), sueno: opt(x.sueno, v => isNum(v, 1, 5), null), horas: opt(x.horas, v => isNum(v, 3, 14), null), nota: opt(x.nota, v => isStr(v, 2000), ''),
       alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true, start: opt(x.start, isTime, null), end: opt(x.end, isTime, null), adj: adjMap(x.adj), next: nextMap(x.next),
       notes: strMap(x.notes), swap: Object.fromEntries(Object.entries(strMap(x.swap)).filter(([k]) => /^\d{1,2}$/.test(k))),
       mob: Array.isArray(x.mob) ? x.mob.filter(v => isNum(v, 0, 7) && Number.isInteger(v)).slice(0, 8) : [] }; }),
@@ -610,7 +610,7 @@ function vSemana() {
   const hist = past.map(d => { const M = summary(d), c = codeFor(d);
     return `<button class="row" data-a="goday" data-d="${d}"><div class="g"><b>${esc(c && R.sessions[c] ? R.sessions[c].name : 'Entreno')}</b><small class="n">${esc(cap(fdate(d)))}, ${M.sets} series${M.recs.length ? `, <span class="recc">${M.recs.length} ${M.recs.length === 1 ? 'récord' : 'récords'}</span>` : ''}</small></div><span class="v n">${nf(M.vol, 0)}<small> kg</small></span></button>`; }).join('');
   return `<div class="hd"><div><h1>Semana</h1><p class="sub">${R.cycle === false ? 'Tu rutina, día a día.' : esc(cap(WEEK[w])) + '.'}</p></div></div>
-  ${dayTiles(today())}${dash(today(), false)}${loadTrend()}${coachCard()}
+  ${dayTiles(today())}${dash(today(), false)}${loadTrend()}${readyTrend()}${habitImpact()}${coachCard()}
   ${R.cycle === false ? '' : `<section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>`}
   <section class="card">${rows}</section>
   <section class="card"><p class="lbl">Series efectivas por músculo esta semana, hechas frente a planificadas</p><div class="bars">${bars}</div>${vadv}</section>
@@ -1439,12 +1439,14 @@ function dash(date, withMsg) {
 }
 
 /* ================= preparación, estado y hábitos ================= */
+const ZC = { verde: 'var(--done)', amarilla: '#FFD60A', roja: 'var(--hurt)' };
 const STATUS = [['normal', 'Normal'], ['viaje', 'De viaje'], ['enfermo', 'Enfermo'], ['lesion', 'Lesión']];
-function readiness(date) {
-  const s = session(date) || {}, st = ((mem.meta.get('status') || {}).data || {}).v || 'normal', why = [];
+function readiness(date, hist) {
+  const s = session(date) || {}, st = hist ? 'normal' : ((mem.meta.get('status') || {}).data || {}).v || 'normal', why = [];
   let r = 100;
   const pen = { 5: 0, 4: 5, 3: 15, 2: 30, 1: 45 };
   if (s.sueno) { r -= pen[s.sueno]; if (s.sueno <= 2) why.push('has dormido mal'); }
+  if (s.horas) { const hp = s.horas < 6 ? 20 : s.horas < 7 ? 10 : s.horas < 8 ? 4 : 0; r -= hp; if (hp >= 10) why.push('solo ' + s.horas + ' h de sueño'); }
   if (s.energia) { r -= pen[s.energia]; if (s.energia <= 2) why.push('poca energía'); }
   const pmax = Math.max(0, ...ZN().map(z => (painToday(date, z) || {}).v || 0)); if (pmax) { r -= pmax * 4; if (pmax >= 4) why.push('molestias de ' + pmax); }
   const wk = d => { let n = 0; for (let k = 0; k < 7; k++) n += ((idx().byDate.get(addDays(d, -k)) || []).filter(isWork)).length; return n; };
@@ -1453,15 +1455,16 @@ function readiness(date) {
   let streak = 0; for (let k = 1; k <= 7 && idx().byDate.has(addDays(date, -k)); k++) streak++; if (streak >= 3) { r -= 5 * (streak - 2); why.push(streak + ' días seguidos entrenando'); }
   if (st === 'enfermo') { r = Math.min(r, 30); why.unshift('estás enfermo'); } if (st === 'lesion') { r = Math.min(r, 45); why.unshift('estás lesionado'); }
   r = Math.max(5, Math.round(r));
-  const verdict = st === 'enfermo' ? 'Descansa y recupérate' : st === 'lesion' ? 'Entrena alrededor de la lesión' : r >= 75 ? 'Listo para apretar' : r >= 50 ? 'Entrena normal' : 'Ve con calma hoy';
-  const tip = st === 'enfermo' ? 'Hoy cuenta más dormir que entrenar. La racha está en pausa.' : st === 'lesion' ? 'Quita lo que moleste en Molestias y mantén el resto.' : r >= 75 ? 'Buen día para intentar subir peso.' : r >= 50 ? 'Sigue lo propuesto sin forzar las últimas series.' : 'Baja un escalón de peso o quita una serie por ejercicio.';
-  return { r, verdict, tip, why, st, asked: !!(s.sueno && s.energia) };
+  const zone = r >= 67 ? 'verde' : r >= 34 ? 'amarilla' : 'roja', verdict = st === 'enfermo' ? 'Descansa y recupérate' : st === 'lesion' ? 'Entrena alrededor de la lesión' : r >= 67 ? 'Listo para apretar' : r >= 34 ? 'Entrena normal' : 'Ve con calma hoy';
+  const tip = st === 'enfermo' ? 'Hoy cuenta más dormir que entrenar. La racha está en pausa.' : st === 'lesion' ? 'Quita lo que moleste en Molestias y mantén el resto.' : r >= 67 ? 'Buen día para intentar subir peso.' : r >= 34 ? 'Sigue lo propuesto sin forzar las últimas series.' : 'Baja un escalón de peso o quita una serie por ejercicio.';
+  return { r, zone, verdict, tip, why, st, asked: !!(s.sueno && s.energia && s.horas), has: !!(s.sueno && s.energia) };
 }
 function readyCard(date) {
   const X = readiness(date), s = session(date) || {};
   const ask = (k, l) => `<div class="rq"><span>${l}</span><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s[k] === v ? ' on' : ''}" data-a="sens" data-k="${k}" data-v="${v}" aria-pressed="${s[k] === v}" aria-label="${l} ${v} de 5">${v}</button>`).join('')}</div></div>`;
-  return `<section class="card rc"><div class="rtop">${gauge(X.r / 100, String(X.r), X.r >= 75 ? 'var(--done)' : X.r >= 50 ? 'var(--gauge)' : 'var(--rec)')}<div><span class="gs">Preparación</span><b class="rv">${esc(X.verdict)}</b><p>${esc(X.tip)}${X.why.length ? ' Influye: ' + esc(X.why.join(', ')) + '.' : ''}</p></div></div>
-  ${X.asked ? '' : ask('sueno', 'Sueño') + ask('energia', 'Energía')}
+  const hrs = `<div class="rq"><span>Horas</span><div class="seg c5">${[[5, '5 o menos'], [6, '6'], [7, '7'], [8, '8'], [9, '9 o más']].map(([v, l]) => `<button class="btn${s.horas === v ? ' on' : ''}" data-a="sens" data-k="horas" data-v="${v}" aria-pressed="${s.horas === v}" aria-label="${l} horas de sueño">${v === 5 ? '≤5' : v === 9 ? '9+' : v}</button>`).join('')}</div></div>`;
+  return `<section class="card rc"><div class="rtop">${gauge(X.r / 100, String(X.r), ZC[X.zone])}<div><span class="gs">Preparación</span><b class="rv">${esc(X.verdict)}</b><p>${esc(X.tip)}${X.why.length ? ' Influye: ' + esc(X.why.join(', ')) + '.' : ''}</p></div></div>
+  ${X.asked ? '' : (s.horas ? '' : hrs) + (s.sueno ? '' : ask('sueno', 'Sueño')) + (s.energia ? '' : ask('energia', 'Energía'))}
   <div class="seg c4 rst" role="group" aria-label="Cómo estás esta semana">${STATUS.map(([k, l]) => `<button class="btn${X.st === k ? ' on' : ''}" data-a="status" data-v="${k}" aria-pressed="${X.st === k}">${l}</button>`).join('')}</div></section>`;
 }
 function habitsCard(date) {
@@ -1489,6 +1492,38 @@ function loadTrend() {
   return `<h2 class="sec">Carga, 8 semanas</h2><section class="card pad"><p class="sub" style="margin:0 0 10px">Series efectivas por semana. La franja es lo normal para ti: entre ${Math.round(lo)} y ${Math.round(hi)}. Esta semana vas ${word}${t !== addDays(m0, 6) ? ', y aún no ha terminado' : ''}.</p>
   <svg class="lt" viewBox="0 0 100 ${H}" preserveAspectRatio="none" width="100%" height="${H}" role="img" aria-label="Series por semana: ${v.join(', ')}"><rect x="0" y="${y(hi).toFixed(1)}" width="100" height="${(y(lo) - y(hi)).toFixed(1)}" fill="var(--fill)"/>${bars}</svg>
   <div class="ltx n"><span>${esc(fdate(W[0], { day: 'numeric', month: 'short' }))}</span><span>Esta semana</span></div></section>`;
+}
+
+/* ================= preparación en el tiempo y qué la mueve ================= */
+function readyHist(n) {
+  const t = today(), out = [];
+  for (let k = n - 1; k >= 0; k--) { const d = addDays(t, -k), s = session(d); out.push(s && s.sueno && s.energia ? { d, r: readiness(d, true).r } : { d, r: null }); }
+  return out;
+}
+function readyTrend() {
+  const H = readyHist(30), pts = H.filter(x => x.r != null); if (pts.length < 3) return '';
+  const h = 110, X = i => (i / 29 * 96 + 2).toFixed(2), Y = r => (h - 4 - r / 100 * (h - 8)).toFixed(1);
+  const band = (a, b, c) => `<rect x="0" y="${Y(b)}" width="100" height="${(Y(a) - Y(b)).toFixed(1)}" fill="${c}" opacity=".12"/>`;
+  let path = '', prev = false; H.forEach((x, i) => { if (x.r == null) { prev = false; return; } path += (prev ? 'L' : 'M') + X(i) + ' ' + Y(x.r); prev = true; });
+  const dots = H.map((x, i) => x.r == null ? '' : `<line x1="${X(i)}" y1="${Y(x.r)}" x2="${X(i)}" y2="${Y(x.r)}" stroke="${ZC[x.r >= 67 ? 'verde' : x.r >= 34 ? 'amarilla' : 'roja']}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"><title>${esc(fdate(x.d, { day: 'numeric', month: 'short' }))}: ${x.r}</title></line>`).join('');
+  const avg = Math.round(pts.reduce((a, b) => a + b.r, 0) / pts.length), z = c => pts.filter(x => (x.r >= 67 ? 'verde' : x.r >= 34 ? 'amarilla' : 'roja') === c).length;
+  return `<h2 class="sec">Preparación, 30 días</h2><section class="card pad"><p class="sub" style="margin:0 0 10px">Media ${avg}. ${z('verde')} días en verde, ${z('amarilla')} en amarillo y ${z('roja')} en rojo. Solo cuentan los días que contestas sueño y energía.</p>
+  <svg class="lt" viewBox="0 0 100 ${h}" preserveAspectRatio="none" width="100%" height="${h}" role="img" aria-label="Preparación de los últimos 30 días, media ${avg}">${band(67, 100, 'var(--done)')}${band(34, 67, '#FFD60A')}${band(0, 34, 'var(--hurt)')}<path d="${path}" fill="none" stroke="var(--ink)" stroke-opacity=".5" stroke-width="1" vector-effect="non-scaling-stroke"/>${dots}</svg>
+  <div class="ltx n"><span>${esc(fdate(H[0].d, { day: 'numeric', month: 'short' }))}</span><span>Hoy</span></div></section>`;
+}
+// Qué hábitos van con mejor preparación al día siguiente. Es correlación, no prueba de causa.
+function habitImpact() {
+  const HB = (mem.meta.get('hab') || {}).data || {}, t = today(), rows = [];
+  const next = []; for (let k = 1; k <= 120; k++) { const d = addDays(t, -k), n = addDays(d, 1), sn = session(n); if (sn && sn.sueno && sn.energia) next.push({ d, r: readiness(n, true).r }); }
+  if (next.length < 6) return '';
+  const cmp = (label, test) => { const a = next.filter(x => test(x.d) === true), b = next.filter(x => test(x.d) === false);
+    if (a.length < 3 || b.length < 3) return; const m = v => v.reduce((s, x) => s + x.r, 0) / v.length, diff = Math.round(m(a) - m(b)); rows.push({ label, diff, na: a.length, nb: b.length }); };
+  for (const h of R.habits || []) cmp(h, d => (HB[d] || []).includes(h));
+  cmp('Entrenar ese día', d => idx().byDate.has(d));
+  if (!rows.length) return '';
+  rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  return `<h2 class="sec">Qué mueve tu preparación</h2><section class="card">${rows.map(x => `<div class="row"><div class="g"><b>${esc(x.label)}</b><small class="n">${x.na} días sí, ${x.nb} no</small></div><span class="v n ${x.diff > 0 ? 'ok' : x.diff < 0 ? 'hurt' : 'mut'}">${x.diff > 0 ? '+' : x.diff < 0 ? '−' : ''}${Math.abs(x.diff)}</span></div>`).join('')}
+  <p class="sub" style="margin:8px 0 12px;font-size:.8rem">Diferencia de preparación al día siguiente entre los días que sí y los que no. Va junto, pero no demuestra que sea la causa.</p></section>`;
 }
 
 /* ================= arranque ================= */

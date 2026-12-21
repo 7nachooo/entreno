@@ -24,7 +24,8 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Lo activo arriba:** el ejercicio en curso sube al principio, el recién terminado se queda debajo para decidir la próxima vez y los hechos bajan al final. Si lo pierdes de vista, aparece «Volver a…». En ejercicios de 4 o más series, el nombre y la serie en curso flotan arriba.
 - **Descanso que se recuerda:** si cambias el descanso con −15 o +15, ese ejercicio lo usa a partir de entonces.
 - **Récord con celebración:** partículas al batir un récord (nada si el sistema pide reducir el movimiento). El resumen compara además tu semana con la anterior a estas alturas.
-- **Preparación del día:** de 0 a 100 con tu sueño, tu energía, tus molestias, la carga de los últimos 7 días frente a tu media y los días seguidos entrenando, con un consejo («Listo para apretar», «Entrena normal», «Ve con calma hoy»).
+- **Preparación del día:** de 0 a 100 con tus horas y calidad de sueño, tu energía, tus molestias, la carga de los últimos 7 días frente a tu media y los días seguidos entrenando, con un consejo («Listo para apretar», «Entrena normal», «Ve con calma hoy»).
+- **Preparación en el tiempo:** zonas verde, amarilla y roja, los últimos 30 días en Semana y qué hábitos van con mejor preparación al día siguiente (correlación, no causa).
 - **Estado de la semana:** normal, de viaje, enfermo o lesión. En pausa la racha no se rompe.
 - **Hábitos diarios:** hasta 6 (creatina, agua…) para marcar cada día en Hoy.
 - **Carga de 8 semanas** con la franja de lo normal para ti.
