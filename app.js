@@ -364,7 +364,7 @@ function vHoy() {
   const t0 = s && s.start ? Date.parse(s.start) : ts[0], running = isToday && !!t0 && !(s && s.end) && !!current(P);
   const t1 = s && s.end ? Date.parse(s.end) : running ? Date.now() : ts[ts.length - 1];
   const mins = t0 && t1 ? Math.max(0, Math.round((t1 - t0) / 60000)) : 0, dur = fmtMins(mins);
-  const startB = isToday && !(s && s.start) && !done ? '<button class="btn main wide" data-a="sstart" style="margin-top:12px">Empezar sesión</button>' : '';
+  const startB = isToday && !(s && s.start) && !done ? '<button class="btn main wide" data-a="sstart" style="margin-top:12px;grid-column:1/-1">Empezar sesión</button>' : '';
   const prog = `<section class="card live"><div><span>Duración</span><b class="n" id="dur"${running ? ` data-t0="${t0}"` : ''}>${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
   <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${P.dl ? 'Semana de descarga: la mitad de las series, un 10 % menos de peso y RIR 3 o más.' : rirTxt(P.w)}</p>${startB}</section>`;
   const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
@@ -418,8 +418,8 @@ function compactCard(x) {
   const range = x.ex.hi ? (x.ex.lo === x.ex.hi ? x.ex.hi : x.ex.lo + '–' + x.ex.hi) + (isS ? ' s' : '') : 'al fallo';
   const line = fin ? x.done.map(d => fmtSet(d, isS)).join(', ')
     : (x.p.kg ? nf(x.p.kg, 2) + ' kg, ' : '') + x.n + ' series de ' + range + (x.done.length ? ` (${x.done.length} hechas)` : '');
-  return `<button class="card ex compact${fin ? ' fin' : ''}" data-a="open" data-i="${x.i}" aria-label="${esc(x.name)}: ${fin ? 'terminado' : 'pendiente'}. Abrir">
-    <span class="g"><b>${esc(x.name)}</b><small class="n">${esc(line)}</small></span></button>`;
+  return `<button class="card ex compact${fin ? ' fin' : ''}" data-a="open" data-i="${x.i}">
+    <span class="g"><b>${esc(x.name)}</b><small class="n">${esc(line)}<span class="vh">. ${fin ? 'Terminado' : 'Pendiente'}</span></small></span></button>`;
 }
 function exCard(P, x, k, isCur) {
   const { ex, name, n, p, done } = x;
@@ -440,11 +440,11 @@ function exCard(P, x, k, isCur) {
     const d = done.find(s => s.order === j + 1), pv = prevSets[j], prev = pv ? fmtSet(pv, isS) : '–';
     if (d) { const rec = best && e1(+d.kg, +d.reps) > best + .01, T = { f: 'F', d: 'D' }[d.t];
       return `<div class="sr done${rec ? ' rec' : ''}" role="row"><span class="num">${T || j + 1}</span><span class="prev">${esc(prev)}</span>
-      <button class="val" data-a="edit" data-id="${esc(d.id)}" aria-label="Serie ${j + 1}: ${isS ? d.reps + ' segundos' : nf(d.kg, 2) + ' kilos por ' + d.reps}${rec ? ', récord' : ''}. Editar">${isS || bw ? '–' : nf(d.kg, 2)}</button><button class="val" data-a="edit" data-id="${esc(d.id)}" tabindex="-1" aria-hidden="true">${d.reps}</button>
+      <button class="val${isS || bw ? ' dash' : ''}" data-a="edit" data-id="${esc(d.id)}" aria-label="Serie ${j + 1}: ${isS ? d.reps + ' segundos' : nf(d.kg, 2) + ' kilos por ' + d.reps}${rec ? ', récord' : ''}. Editar">${isS || bw ? '' : nf(d.kg, 2)}</button><button class="val" data-a="edit" data-id="${esc(d.id)}" tabindex="-1" aria-hidden="true">${d.reps}</button>
       <button class="chk" data-a="edit" data-id="${esc(d.id)}" tabindex="-1" aria-hidden="true"></button></div>`; }
     const pr = p.reps[j] ?? p.reps[p.reps.length - 1];
     return `<div class="sr" role="row"><span class="num">${j + 1}</span>${pv ? `<button class="prev" data-a="logprev" data-i="${x.i}" data-j="${j}" aria-label="Repetir ${esc(prev)} de la última vez">${esc(prev)}</button>` : `<span class="prev">${esc(prev)}</span>`}
-    <button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" aria-label="Cambiar peso y repeticiones de la serie ${j + 1}">${isS || bw ? '–' : p.kg == null ? '' : nf(p.kg, 2)}</button><button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" tabindex="-1" aria-hidden="true">${pr}</button>
+    <button class="val ghost${isS || bw || p.kg == null ? ' dash' : ''}" data-a="logedit" data-i="${x.i}" data-j="${j}" aria-label="${isS || bw || p.kg == null ? '' : nf(p.kg, 2) + ' kilos por '}${pr}${isS ? ' segundos' : ' repeticiones'}. Cambiar la serie ${j + 1}">${isS || bw || p.kg == null ? '' : nf(p.kg, 2)}</button><button class="val ghost" data-a="logedit" data-i="${x.i}" data-j="${j}" tabindex="-1" aria-hidden="true">${pr}</button>
     <button class="chk" data-a="log" data-i="${x.i}" data-j="${j}" aria-label="Marcar serie ${j + 1} como hecha"></button></div>`;
   }).join('');
   const grouped = S.grp && S.grp.has(x.i), pend = count - done.length, gr = p.reps[done.length] ?? p.reps[p.reps.length - 1] ?? ex.lo ?? 8;
@@ -452,7 +452,7 @@ function exCard(P, x, k, isCur) {
   const gst = (f, val, unit, lbl) => `<div class="gst"><span>${lbl}</span><div><button class="btn" data-a="gadj" data-i="${x.i}" data-f="${f}" data-d="-1" aria-label="Menos ${lbl.toLowerCase()}">−</button><b class="n">${val}${unit ? `<small> ${unit}</small>` : ''}</b><button class="btn" data-a="gadj" data-i="${x.i}" data-f="${f}" data-d="1" aria-label="Más ${lbl.toLowerCase()}">+</button></div></div>`;
   const gview = `<div class="gset">${gst('n', count, '', 'Series')}${isS || bw ? '' : gst('kg', p.kg == null ? '–' : nf(p.kg, 2), '', 'Peso, kg')}${gst('reps', gr, isS ? 's' : '', isS ? 'Segundos' : 'Reps')}</div>
   <p class="sub gsub">${done.length ? `Hechas: ${esc(setsTxt(done))}. ` : ''}${pend > 0 ? `Cambia ${pend === 1 ? 'la serie que falta' : 'las ' + pend + ' series que faltan'} a la vez.` : 'No quedan series por hacer.'}${p.adj ? ` <button class="link" data-a="greset" data-i="${x.i}">Volver a lo propuesto</button>` : ''}</p>`;
-  const cellify = h => h.replace(/<(span|button) class="(num|prev|val|chk)/g, '<$1 role="cell" class="$2');
+  const cellify = h => h.replace(/<button class="(prev|val|chk)([^"]*)"([^>]*)>([^<]*)<\/button>/g, '<span role="cell" class="cw"><button class="$1$2"$3>$4</button></span>').replace(/<span class="(num|prev|val|chk)/g, '<span role="cell" class="$1');
   const dots = grouped ? seg + gview : seg + `<div class="sets" role="table" aria-label="Series de ${esc(name)}"><div class="sh" role="row"><span role="columnheader">Serie</span><span role="columnheader">Anterior</span><span role="columnheader">${isS ? '' : 'kg'}</span><span role="columnheader">${isS ? 's' : 'Reps'}</span><span role="columnheader"><span class="vh">Hecha</span></span></div>${cellify(warmRows + rows)}</div>
   <button class="list-btn add" data-a="log" data-i="${x.i}" data-j="${count}" data-new="1">Añadir serie</button>`;
   const ses = session(S.date), myNote = ses && ses.notes && ses.notes[name], lastNote = prevNote(name, S.date);
@@ -469,16 +469,17 @@ function exCard(P, x, k, isCur) {
 const SH = { y: 0, h: 1, anim: null, closing: false, moved: false };
 function setSheetY(y) { SH.y = y; $('#sheet .in').style.transform = `translate3d(0,${y}px,0)`; $('#scrim').style.opacity = Math.max(0, Math.min(1, 1 - y / SH.h)); }
 function openSheet(html) {
-  $('#sheet-in').innerHTML = html; const root = $('#sheet');
+  $('#sheet-in').innerHTML = html; const root = $('#sheet'); $('#sheet .in').setAttribute('aria-label', (($('#sheet-in .big') || $('#sheet-in h2') || {}).textContent || 'Detalle').trim().slice(0, 60));
   if (!root.hidden && !SH.closing) return;   // solo cambia el contenido
-  const wasHidden = root.hidden; root.hidden = false; SH.closing = false; SH.h = $('#sheet .in').offsetHeight || 400;
+  const wasHidden = root.hidden; root.hidden = false;
+  if (wasHidden) { SH.ret = document.activeElement; requestAnimationFrame(() => $('#sheet .in').focus({ preventScroll: true })); } SH.closing = false; SH.h = $('#sheet .in').offsetHeight || 400;
   if (SH.anim) SH.anim.stop(); if (wasHidden) setSheetY(SH.h);   // si se estaba cerrando, sigue desde donde está
   SH.anim = spring({ from: SH.y, to: 0, response: .4, damping: 1, onUpdate: setSheetY });
 }
 function dismissSheet(v = 0) {
   const root = $('#sheet'); S.sheet = null; if (root.hidden || SH.closing) return;
   SH.closing = true; SH.h = $('#sheet .in').offsetHeight || 400; if (SH.anim) SH.anim.stop();
-  SH.anim = spring({ from: SH.y, to: SH.h + 24, v, response: .32, damping: 1, onUpdate: setSheetY, onDone: () => { root.hidden = true; SH.closing = false; SH.anim = null; } });
+  SH.anim = spring({ from: SH.y, to: SH.h + 24, v, response: .32, damping: 1, onUpdate: setSheetY, onDone: () => { root.hidden = true; SH.closing = false; SH.anim = null; const r = SH.ret; SH.ret = null; if (r && r.isConnected && r !== document.body) r.focus({ preventScroll: true }); } });
 }
 function closeSheet(v) { dismissSheet(v); render(); }
 (() => { const panel = $('#sheet .in'); let d = null;
@@ -953,15 +954,15 @@ function moveTab() {
   tabAnim = spring({ from: tabX, to, response: .35, damping: 1, onUpdate: x => { tabX = x; ind.style.transform = `translateX(${x}px)`; } });
 }
 function updateBar() {
-  const bar = $('#bar'), h = $('#view h1'); if (!h) { bar.style.opacity = 0; return; }
+  const bar = $('#bar'), h = $('#view h1'); if (!h) { bar.style.opacity = 0; bar.inert = true; bar.setAttribute('aria-hidden', 'true'); return; }
   const top = (parseFloat(getComputedStyle(bar).height) || 44), r = h.getBoundingClientRect();
   const p = Math.max(0, Math.min(1, (top - r.bottom + 12) / 16));
-  bar.style.opacity = p; bar.style.pointerEvents = p > .5 ? 'auto' : 'none'; bar.setAttribute('aria-hidden', p > .5 ? 'false' : 'true');
+  bar.style.opacity = p; bar.style.pointerEvents = p > .5 ? 'auto' : 'none'; bar.setAttribute('aria-hidden', p > .5 ? 'false' : 'true'); bar.inert = p <= .5;
 }
 addEventListener('scroll', updateBar, { passive: true });
 let pillF = 0;
 function updatePill() { pillF = 0; let p = $('#backpill'); const c = S.tab === 'hoy' && !$('#sheet:not([hidden])') && $('.ex.cur');
-  const away = c && (() => { const r = c.getBoundingClientRect(); return r.bottom < 70 || r.top > innerHeight - 140; })();
+  const away = c && (() => { const r = c.getBoundingClientRect(); return r.bottom < 70; })();
   if (!p) { if (!away) return; p = document.createElement('button'); p.id = 'backpill'; p.dataset.a = 'gocur'; document.body.append(p); }
   if (away) p.textContent = 'Volver a ' + c.querySelector('h2').textContent;
   p.classList.toggle('on', !!away); p.tabIndex = away ? 0 : -1; p.setAttribute('aria-hidden', String(!away)); }
@@ -1035,6 +1036,7 @@ function burst() {
     if (life < 1) requestAnimationFrame(step); else c.remove(); };
   requestAnimationFrame(step);
 }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden && !SH.closing) { e.preventDefault(); closeSheet(); } });
 document.addEventListener('click', async e => {
   const tb = e.target.closest('#tabs button'); if (tb) { S.tab = tb.dataset.tab; S.ex = ''; S.edit = null; render(); scrollTo(0, 0); return; }
   if (SH.moved) return;
