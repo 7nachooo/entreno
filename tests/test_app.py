@@ -27,6 +27,7 @@ try:
         lunes = pg.evaluate("(()=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toISOString().slice(0,10)})()")
         pg.fill("#anyday", lunes); pg.dispatch_event("#anyday", "change"); pg.wait_for_timeout(600)
         if pg.query_selector("[data-a=nopain]"): J("[data-a=nopain]"); pg.wait_for_timeout(200)
+        if pg.query_selector("[data-a=sstart]"): J("[data-a=sstart]"); pg.wait_for_timeout(400)
         go = pg.query_selector("#dock .go")
         if go and go.inner_text() == "Anotar":
             J("#dock .go"); pg.wait_for_timeout(400); J("[data-a=ssave]"); pg.wait_for_timeout(500)
