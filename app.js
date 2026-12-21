@@ -115,7 +115,7 @@ function cleanData(d) {
   return {
     sessions: arr(d.sessions, 5000).map(x => { if (!isDate(x.date)) fail('sesión'); return { id: x.date, date: x.date, code: x.code === null ? null : opt(x.code, v => /^[A-Za-z0-9_-]{1,12}$/.test(v), undefined),
       cinta: opt(x.cinta, v => isNum(v, 0, 300), 0), energia: opt(x.energia, v => isNum(v, 1, 5), null), sueno: opt(x.sueno, v => isNum(v, 1, 5), null), horas: opt(x.horas, v => isNum(v, 3, 14), null), nota: opt(x.nota, v => isStr(v, 2000), ''),
-      alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true, start: opt(x.start, isTime, null), end: opt(x.end, isTime, null), adj: adjMap(x.adj), next: nextMap(x.next),
+      alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true, start: opt(x.start, isTime, null), end: opt(x.end, isTime, null), pauseAt: opt(x.pauseAt, isTime, null), paused: opt(x.paused, v => isNum(v, 0, 864e5), 0), adj: adjMap(x.adj), next: nextMap(x.next),
       notes: strMap(x.notes), swap: Object.fromEntries(Object.entries(strMap(x.swap)).filter(([k]) => /^\d{1,2}$/.test(k))),
       mob: Array.isArray(x.mob) ? x.mob.filter(v => isNum(v, 0, 7) && Number.isInteger(v)).slice(0, 8) : [] }; }),
     sets: arr(d.sets, 100000).map(x => { if (!isId(x.id) || !isDate(x.date) || !isStr(x.ex, 80)) fail('serie');
@@ -362,11 +362,13 @@ function vHoy() {
   const planned = P.items.filter(x => !x.skip).reduce((a, x) => a + x.n, 0), done = P.items.reduce((a, x) => a + x.done.length, 0);
   const doneSets = P.items.flatMap(x => x.done), vol = doneSets.reduce((a, d) => a + (+d.kg || 0) * (+d.reps || 0), 0);
   const ts = doneSets.map(d => Date.parse(d.ts)).filter(Boolean).sort((a, b) => a - b);
-  const t0 = s && s.start ? Date.parse(s.start) : ts[0], running = isToday && !!t0 && !(s && s.end) && !!current(P);
+  const t0 = s && s.start ? Date.parse(s.start) : ts[0], running = isToday && !!t0 && !(s && s.end) && !!current(P), onPause = running && !!(s && s.pauseAt);
   const t1 = s && s.end ? Date.parse(s.end) : running ? Date.now() : ts[ts.length - 1];
-  const mins = t0 && t1 ? Math.max(0, Math.round((t1 - t0) / 60000)) : 0, dur = fmtMins(mins);
+  const el = t0 && t1 ? Math.max(0, t1 - t0 - ((s && s.paused) || 0) - (onPause ? Date.now() - Date.parse(s.pauseAt) : 0)) : 0, mins = Math.round(el / 60000), dur = fmtMins(mins);
+  const kcalNow = liveKcal(doneSets, mins);
   const startB = '', started = done > 0 || !!(s && s.start);
-  const prog = `<section class="card live"><div><span>Duración</span><b class="n" id="dur"${running ? ` data-t0="${t0}"` : ''}>${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
+  const prog = `<section class="card live"><div class="clock"><b class="n" id="dur"${running && !onPause ? ` data-t0="${t0 + ((s && s.paused) || 0)}"` : ''}>${hms(el)}</b><span>${onPause ? 'En pausa' : running ? 'Tiempo de sesión' : 'Duración'}</span>${running ? `<button class="pz${onPause ? ' on' : ''}" data-a="spause" aria-label="${onPause ? 'Seguir' : 'Pausar'} la sesión">${onPause ? PLAY : '<svg viewBox="0 0 12 14" width="13" height="15" aria-hidden="true"><rect x="1" y="1" width="3.6" height="12" rx="1.2" fill="currentColor"/><rect x="7.4" y="1" width="3.6" height="12" rx="1.2" fill="currentColor"/></svg>'}</button>` : ''}</div>
+  <div><span>Gasto</span><b class="n">${kcalNow != null ? kcalNow + '<small> kcal</small>' : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
   <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${P.dl ? 'Semana de descarga: la mitad de las series, un 10 % menos de peso y RIR 3 o más.' : rirTxt(P.w)}</p>${startB}</section>`;
   const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
   const jd = x => !!S.justDone && S.justDone.d === date && S.justDone.i === x.i;
@@ -620,6 +622,7 @@ function vSemana() {
 /* ================= Progreso ================= */
 function vProgreso() {
   if (S.ex) return vEjercicio(S.ex);
+  const resumen = statsCard();
   const groups = [], seen = new Set(), t = today(), ago = addDays(t, -28);
   Object.values(R.sessions).forEach(ses => { const g = { name: ses.name, items: [] }; ses.ex.forEach(e => [e.n, e.alt].forEach(n => { if (n && !seen.has(n)) { seen.add(n); g.items.push(n); } })); groups.push(g); });
   const extra = { name: 'Otros', items: [...new Set(all('sets').map(x => x.ex))].filter(n => !seen.has(n)) }; if (extra.items.length) groups.push(extra);
@@ -643,7 +646,7 @@ function vProgreso() {
   const cnt = {}; W.forEach(x => { cnt[x.ex] = (cnt[x.ex] || 0) + 1; }); const fav = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
   let mins = 0; for (const [, L] of idx().byDate) { const ts = L.map(x => Date.parse(x.ts)).filter(Boolean); if (ts.length > 1) mins += (Math.max(...ts) - Math.min(...ts)) / 60000; }
   const tot = days.length ? `<section class="card pad"><p class="lbl" style="margin-top:0">En total</p><div class="sumg tot${mins >= 60 ? '' : ' t3'}"><div><span>Entrenos</span><b class="n">${days.length}</b></div><div><span>Series</span><b class="n">${nf(W.length, 0)}</b></div><div><span>Volumen</span><b class="n">${nf(vol / 1000, 1)}<small> t</small></b></div>${mins >= 60 ? `<div><span>Horas</span><b class="n">${nf(mins / 60, 0)}</b></div>` : ''}</div>${fav ? `<p class="cmp">El que más haces: <span>${esc(fav[0])}</span>, ${fav[1]} series.</p>` : ''}</section>` : '';
-  return `<div class="hd"><div><h1>Progreso</h1><p class="sub">1RM estimado por ejercicio. ${recs ? recs + (recs === 1 ? ' récord' : ' récords') + ' en las últimas 4 semanas.' : ''}</p></div></div>` + tot + heat + body;
+  return `<div class="hd"><div><h1>Progreso</h1><p class="sub">1RM estimado por ejercicio. ${recs ? recs + (recs === 1 ? ' récord' : ' récords') + ' en las últimas 4 semanas.' : ''}</p></div></div>${resumen}` + tot + heat + body;
 }
 function vEjercicio(n) {
   const M = S.metric || 'e1', h = history(n, '9999'), all1 = h.map(x => { let b = null; x.sets.forEach(s => { if (!b || e1(+s.kg, +s.reps) > e1(+b.kg, +b.reps)) b = s; }); return { d: x.date, y: bestE1(x.sets), set: b ? fmtSet(b, false) : '' }; }).filter(p => p.y);
@@ -882,7 +885,7 @@ function summary0(date) {
   const sets = (idx().byDate.get(date) || []).filter(isWork); if (!sets.length) return null;
   const vol = sets.reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0), ts = sets.map(x => Date.parse(x.ts)).filter(Boolean).sort((a, b) => a - b);
   let mins = ts.length > 1 ? Math.round((ts[ts.length - 1] - ts[0]) / 60000) : null;
-  const se = session(date); if (se && se.start) { const a = Date.parse(se.start), z = se.end ? Date.parse(se.end) : ts[ts.length - 1]; if (z > a && z - a < 10 * 3600e3) mins = Math.round((z - a) / 60000); }
+  const se = session(date); if (se && se.start) { const a = Date.parse(se.start), z = se.end ? Date.parse(se.end) : ts[ts.length - 1]; if (z > a && z - a < 10 * 3600e3) mins = Math.round((z - a - (se.paused || 0)) / 60000); }
   const recs = []; for (const name of new Set(sets.map(x => x.ex))) { const prev = Math.max(0, ...history(name, date).map(h => bestE1(h.sets))); const mine = sets.filter(x => x.ex === name); let b = null; mine.forEach(x => { if (!b || e1(+x.kg, +x.reps) > e1(+b.kg, +b.reps)) b = x; }); if (prev && b && e1(+b.kg, +b.reps) > prev + .01) recs.push({ name, set: b }); }
   const code = codeFor(date); let prevVol = null, prevDate = null;
   if (code) { const past = [...idx().byDate.keys()].filter(d => d < date && codeFor(d) === code).sort(); prevDate = past[past.length - 1]; if (prevDate) prevVol = (idx().byDate.get(prevDate) || []).filter(isWork).reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0); }
@@ -1155,6 +1158,10 @@ document.addEventListener('click', async e => {
     case 'how': S.sheet = { kind: 'how' }; howSheet(b.dataset.n); break;
     case 'nextp': { const s = ensureSession(S.date, codeFor(S.date)); s.next = { ...(s.next || {}), [b.dataset.n]: b.dataset.v }; await put('sessions', s); render(); break; }
     case 'gocur': { const c = $('.ex.cur'); if (c) c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
+    case 'spause': { const s = ensureSession(S.date, codeFor(S.date));
+      if (s.pauseAt) { s.paused = (s.paused || 0) + Math.max(0, Date.now() - Date.parse(s.pauseAt)); s.pauseAt = null; toast('Seguimos.'); } else { s.pauseAt = new Date().toISOString(); stopRest(); toast('Sesión en pausa.'); }
+      await put('sessions', s); render(); break; }
+    case 'per': S.per = b.dataset.v; render(); break;
     case 'grp': S.grp = S.grp || new Set(); b.dataset.v === '1' ? S.grp.add(+b.dataset.i) : S.grp.delete(+b.dataset.i); render(); break;
     case 'gadj': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); if (!x) break;
       const s = ensureSession(S.date, codeFor(S.date)), d = +b.dataset.d, f = b.dataset.f, isS = x.ex.unit === 's', dn = x.done.length;
@@ -1175,7 +1182,7 @@ document.addEventListener('click', async e => {
     case 'cloudnow': { const r = await cloudPut(true); toast(r === true ? 'Copia guardada en la nube.' : r || 'No se pudo hacer la copia.'); render(); break; }
     case 'cloudoff': if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar la copia de la nube'; break; }
       try { await cloudDel(); toast('Copia en la nube borrada.'); } catch { toast('Sin conexión: no se pudo borrar.'); } render(); break;
-    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; { const X = xpStats(), g = X.byDay.get(S.date) || 0; if (g && levelOf(X.xp - g).L < levelOf(X.xp).L && S.date === today()) setTimeout(burst, 350); } if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
+    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; if (s.pauseAt) { s.paused = (s.paused || 0) + Math.max(0, Date.now() - Date.parse(s.pauseAt)); s.pauseAt = null; } { const X = xpStats(), g = X.byDay.get(S.date) || 0; if (g && levelOf(X.xp - g).L < levelOf(X.xp).L && S.date === today()) setTimeout(burst, 350); } if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
     case 'unfinish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = false; s.end = null; idx().sum.delete(S.date); await put('sessions', s); render(); break; }
     case 'mob': { const s = ensureSession(S.date, codeFor(S.date)), k = +b.dataset.k; s.mob = (s.mob || []).includes(k) ? s.mob.filter(v => v !== k) : [...(s.mob || []), k]; await put('sessions', s); render(); break; }
     case 'logprev': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i), pv = x.p.last && x.p.last.sets[+b.dataset.j]; if (!pv) break;
@@ -1381,7 +1388,7 @@ async function cloudSubmit() {
     S.sheet = { kind: 'cloud', mode: 'code' }; cloudSheet(); render();
   } catch (e) { cloudSheet(e.message || 'No se pudo.'); }
 }
-setInterval(() => { const e = $('#dur'); if (e && e.dataset.t0 && !document.hidden) e.textContent = fmtMins(Math.max(0, Math.round((Date.now() - +e.dataset.t0) / 60000))); }, 15000);
+setInterval(() => { const e = $('#dur'); if (e && e.dataset.t0 && !document.hidden) e.textContent = hms(Date.now() - +e.dataset.t0); }, 1000);
 
 /* ================= composición corporal: ahora y objetivo ================= */
 function compCard(bs, kgNow) {
@@ -1524,6 +1531,57 @@ function habitImpact() {
   rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
   return `<h2 class="sec">Qué mueve tu preparación</h2><section class="card">${rows.map(x => `<div class="row"><div class="g"><b>${esc(x.label)}</b><small class="n">${x.na} días sí, ${x.nb} no</small></div><span class="v n ${x.diff > 0 ? 'ok' : x.diff < 0 ? 'hurt' : 'mut'}">${x.diff > 0 ? '+' : x.diff < 0 ? '−' : ''}${Math.abs(x.diff)}</span></div>`).join('')}
   <p class="sub" style="margin:8px 0 12px;font-size:.8rem">Diferencia de preparación al día siguiente entre los días que sí y los que no. Va junto, pero no demuestra que sea la causa.</p></section>`;
+}
+
+/* ================= cronómetro y resumen por periodos ================= */
+const hms = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return pad(h) + ':' + pad(m) + ':' + pad(x); };
+function liveKcal(sets, mins) {
+  if (!mins) return null; const bw = [...mem.body.values()].filter(b => b.kg).sort((a, b) => a.date < b.date ? 1 : -1)[0]; if (!bw) return null;
+  const mets = sets.map(x => (mkOf(x.ex) || {}).met).filter(Boolean); if (!mets.length || mets.length < sets.length / 2) return null;
+  return Math.round(mets.reduce((a, b) => a + b, 0) / mets.length * bw.kg * mins / 60);
+}
+const DONUT = { dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'], light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'] };
+const MGROUP = m => /pecho/.test(m) ? 'Pecho' : /espalda|dorsal|trapecio/.test(m) ? 'Espalda' : /hombro/.test(m) ? 'Hombro' : /bíceps|tríceps|antebrazo/.test(m) ? 'Brazos' : /cuádriceps|femoral|glúteo|gemelo|aductor/.test(m) ? 'Pierna' : /abdomen|core|lumbar/.test(m) ? 'Core' : null;
+function statsCard() {
+  const per = S.per || 'week', t = today(), I = idx();
+  const lookup = {}; Object.values(R.sessions).forEach(ss => ss.ex.forEach(e => { lookup[e.n] = e; if (e.alt) lookup[e.alt] = e; }));
+  const cnt = (a, b) => { let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) n += ((I.byDate.get(d) || []).filter(isWork)).length; return n; };
+  let buckets, from, prevFrom, prevTo, word, wa;
+  if (per === 'week') { from = monday(t); buckets = Array.from({ length: 7 }, (_, k) => { const d = addDays(from, k); return { l: 'LMXJVSD'[k], a: d, b: d }; });
+    prevFrom = addDays(from, -7); prevTo = addDays(t, -7); word = 'la semana pasada'; wa = 'a la semana pasada'; }
+  else if (per === 'month') { from = t.slice(0, 8) + '01'; const last = addDays(ymd(new Date(+t.slice(0, 4), +t.slice(5, 7), 1)), -1);
+    buckets = []; for (let a = from, k = 1; a <= last; a = addDays(a, 7), k++) { const b = addDays(a, 6) > last ? last : addDays(a, 6); buckets.push({ l: 'S' + k, a, b }); }
+    const pf = ymd(new Date(+t.slice(0, 4), +t.slice(5, 7) - 2, 1)); prevFrom = pf; prevTo = addDays(pf, +t.slice(8) - 1); word = 'el mes pasado'; wa = 'al mes pasado'; }
+  else { from = t.slice(0, 4) + '-01-01'; buckets = Array.from({ length: 12 }, (_, k) => { const a = t.slice(0, 4) + '-' + pad(k + 1) + '-01', b = addDays(ymd(new Date(+t.slice(0, 4), k + 1, 1)), -1); return { l: 'EFMAMJJASOND'[k], a, b }; });
+    prevFrom = (+t.slice(0, 4) - 1) + '-01-01'; prevTo = (+t.slice(0, 4) - 1) + t.slice(4); word = 'el año pasado'; wa = 'al año pasado'; }
+  const vals = buckets.map(x => x.a > t ? null : cnt(x.a, x.b > t ? t : x.b)), total = vals.reduce((a, v) => a + (v || 0), 0), prev = cnt(prevFrom, prevTo);
+  const dp = prev ? Math.round((total - prev) / prev * 100) : null;
+  // gráfica de línea con el pico marcado
+  const known = vals.map((v, k) => ({ v, k })).filter(x => x.v != null), max = Math.max(1, ...known.map(x => x.v)), H = 120, n = buckets.length;
+  const X = k => (k / (n - 1) * 92 + 4), Y = v => H - 12 - v / max * (H - 30);
+  const line = known.map((x, i) => (i ? 'L' : 'M') + X(x.k).toFixed(2) + ' ' + Y(x.v).toFixed(1)).join('');
+  const area = known.length > 1 ? line + `L${X(known[known.length - 1].k).toFixed(2)} ${H - 12}L${X(known[0].k).toFixed(2)} ${H - 12}Z` : '';
+  const peak = known.reduce((a, x) => !a || x.v > a.v ? x : a, null);
+  const dots = known.map(x => `<line x1="${X(x.k).toFixed(2)}" y1="${Y(x.v).toFixed(1)}" x2="${X(x.k).toFixed(2)}" y2="${Y(x.v).toFixed(1)}" stroke="${x === peak ? 'var(--gauge)' : 'var(--card)'}" stroke-width="${x === peak ? 10 : 6}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>${x === peak ? '' : `<line x1="${X(x.k).toFixed(2)}" y1="${Y(x.v).toFixed(1)}" x2="${X(x.k).toFixed(2)}" y2="${Y(x.v).toFixed(1)}" stroke="var(--gauge)" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`}`).join('');
+  const chart = known.length > 1 ? `<div class="pchart"><svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" width="100%" height="${H}" aria-hidden="true"><defs><linearGradient id="pg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--gauge)" stop-opacity=".28"/><stop offset="1" stop-color="var(--gauge)" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#pg)"/><path d="${line}" fill="none" stroke="var(--gauge)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${dots}</svg>${peak && peak.v ? `<span class="pk n" style="left:${X(peak.k).toFixed(1)}%;top:${(Y(peak.v) - 30).toFixed(0)}px">${peak.v}</span>` : ''}
+    <div class="px">${buckets.map(x => `<span>${x.l}</span>`).join('')}</div></div>` : '';
+  // reparto por grupo muscular
+  const grp = {}; for (let d = from; d <= t; d = addDays(d, 1)) for (const x of (I.byDate.get(d) || []).filter(isWork)) { const e = lookup[x.ex], mk = mkOf(x.ex), m = e && e.m ? e.m : mk && mk.prim[0] ? mk.prim[0].toLowerCase() : ''; const g = MGROUP(m) || 'Otros'; grp[g] = (grp[g] || 0) + 1; }
+  const G = Object.entries(grp).sort((a, b) => b[1] - a[1]), top = G.slice(0, 6), rest = G.slice(6).reduce((a, x) => a + x[1], 0), parts = rest ? [...top, ['Otros', rest]] : top, gsum = parts.reduce((a, x) => a + x[1], 0);
+  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', cols = [...DONUT[theme], 'var(--thumb)'];
+  let acc = 0; const C = 2 * Math.PI * 38, arcs = parts.map(([, v], k) => { const len = v / gsum * C, gap = parts.length > 1 ? 2.5 : 0, a = `<circle cx="50" cy="50" r="38" fill="none" stroke="${cols[k]}" stroke-width="14" stroke-dasharray="${Math.max(0, len - gap).toFixed(2)} ${(C - Math.max(0, len - gap)).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 50 50)"/>`; acc += len; return a; }).join('');
+  const donut = gsum ? `<h2 class="ps">Reparto por grupo</h2><div class="dn"><div class="dnc"><svg viewBox="0 0 100 100" aria-hidden="true">${arcs}</svg><b class="n"><span>${Math.round(parts[0][1] / gsum * 100)}<small>%</small></span></b></div>
+    <ul>${parts.map(([g, v], k) => `<li><i style="background:${cols[k]}"></i><span>${esc(g)}</span><b class="n">${Math.round(v / gsum * 100)} %</b></li>`).join('')}</ul></div>` : '';
+  // ideas clave
+  const ins = [];
+  if (dp != null && Math.abs(dp) >= 5) ins.push(dp > 0 ? { t: `Estás más activo ${per === 'week' ? 'esta semana' : per === 'month' ? 'este mes' : 'este año'}`, s: `+${dp} % series que ${word} a estas alturas.` } : { t: `Vas por debajo de ${word}`, s: `${-dp} % menos series a estas alturas. Aún puedes recuperarlo.` });
+  let rc = 0; for (const name of new Set(all('sets').filter(x => x.date >= from && isWork(x)).map(x => x.ex))) { const hs = history(name, '9999'); let best = 0; hs.forEach(h => { const v = bestE1(h.sets); if (v > best + .01) { if (best && h.date >= from) rc++; best = v; } }); }
+  if (rc) ins.push({ t: `${rc} ${rc === 1 ? 'récord' : 'récords'} ${per === 'week' ? 'esta semana' : per === 'month' ? 'este mes' : 'este año'}`, s: 'Mira cuáles en la ficha de cada ejercicio.' });
+  if (G.length >= 3) { const low = G[G.length - 1]; if (low[0] !== 'Otros' && low[1] / gsum < .08) ins.push({ t: `Lo que menos trabajas: ${low[0].toLowerCase()}`, s: `${Math.round(low[1] / gsum * 100)} % de tus series.` }); }
+  const insH = ins.length ? `<h2 class="ps">Claves</h2>${ins.slice(0, 3).map(x => `<div class="ins"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></div>`).join('')}` : '';
+  return `<section class="card pad pstats"><div class="seg c3" role="group" aria-label="Periodo">${[['week', 'Semana'], ['month', 'Mes'], ['year', 'Año']].map(([k, l]) => `<button class="btn${per === k ? ' on' : ''}" data-a="per" data-v="${k}" aria-pressed="${per === k}">${l}</button>`).join('')}</div>
+  <span class="gs">Series efectivas</span><b class="hero n">${nf(total, 0)}</b>${dp != null ? `<span class="dl n ${dp >= 0 ? 'ok' : 'mut'}">${dp >= 0 ? '↑ +' + dp : '↓ ' + -dp} % frente ${wa}</span>` : ''}
+  ${chart}${insH}${donut}</section>`;
 }
 
 /* ================= arranque ================= */
