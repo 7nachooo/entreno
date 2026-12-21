@@ -5,3 +5,4 @@ entreno-cifrado-*.json
 Mis datos*.json
 *.csv
 .DS_Store
+__pycache__/

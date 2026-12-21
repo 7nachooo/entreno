@@ -17,7 +17,11 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Calentamiento y tipos de serie:** series de aproximación sugeridas que no cuentan para récords ni volumen, y series al fallo o drop set.
 - **Superseries:** alterna los ejercicios del grupo y solo descansa al terminar la ronda.
 - **Notas por ejercicio** y la nota de la última vez a la vista.
-- **Cambiar un ejercicio** por otro solo para hoy si la máquina está ocupada.
+- **Cambiar un ejercicio** por otro solo para hoy si la máquina está ocupada, con alternativas del mismo músculo y otro material sacadas de los 697 ejercicios de MoveKit.
+- **Entrenador automático:** si dos sesiones seguidas no llegas al rango con el mismo peso, propone bajar un escalón; si tres o más ejercicios llevan tres sesiones sin mejorar, sugiere una semana de descarga (la mitad de las series y un 10 % menos de peso); y en Semana avisa de los músculos con menos de 10 o más de 22 series semanales.
+- **Récords por repeticiones:** lo más pesado que has movido con al menos 1, 3, 5, 8, 10 y 12 repeticiones.
+- **Cronómetro de sesión:** «Empezar sesión» marca el inicio (o la primera serie, si no lo tocas) y «Terminar sesión» el final, para una duración y un gasto exactos.
+- **Copia automática en la nube, cifrada de extremo a extremo:** se cifra en tu iPhone con tu contraseña y un código de recuperación, y se sube al terminar la sesión y al salir de la app.
 - **Calculadora de discos** por lado y **pesos estimados** para cada rango según tu 1RM.
 - **Editor de rutina:** sesiones, ejercicios, series, rangos, descansos, días y objetivo semanal desde la app.
 - **Medidas corporales,** cualquier día del calendario, **totales** y **compartir el resumen**.
@@ -35,9 +39,9 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 | --- | --- |
 | Tu rutina, series, peso y molestias | Solo en tu dispositivo (IndexedDB del navegador) |
 | Cuentas, analítica, cookies, publicidad | No hay |
-| Servidor | Solo para los avisos, si los activas: dirección de avisos del iPhone y horas. Nada de entrenos |
+| Servidor | Solo si activas los avisos (dirección de avisos del iPhone y horas) o la copia en la nube (texto cifrado en tu iPhone que el servidor no puede leer) |
 | Peticiones a terceros (fuentes, CDN, APIs) | Ninguna: todo se sirve desde este repositorio |
-| Copias de seguridad | Solo las que exportes tú; por defecto, cifradas |
+| Copias de seguridad | Las que exportes tú, cifradas por defecto, y la copia automática en la nube si la activas, cifrada de extremo a extremo |
 
 El peso y las molestias son datos de salud, una categoría especial según el art. 9 del RGPD. Por eso la app aplica privacidad desde el diseño (art. 25): no los recoge nadie más que tú, y puedes borrarlos todos desde **Cuerpo > Borrar todos mis datos**.
 
@@ -85,6 +89,7 @@ El archivo que se importa es un JSON con `profile` (rutina y configuración) y l
 
 - `index.html`, `app.js`: la app.
 - `routine.example.json`: plantilla PPL de 5 días, sin datos personales.
+- `movekit-alt.json`: catálogo reducido de MoveKit para las alternativas (CC BY 4.0).
 - `sw.js`, `manifest.webmanifest`, iconos y `fonts/`: instalación y uso sin red.
 
 ## Licencia
@@ -101,8 +106,15 @@ Los avisos necesitan un servidor, porque con el iPhone bloqueado la app está do
 - Solo acepta direcciones de los servicios de avisos de Apple, Google, Mozilla y Microsoft. Se borran solas si el iPhone se da de baja o pasan 90 días sin uso.
 - Desactivar los avisos o borrar tus datos lo borra también del servidor.
 
+## Copia en la nube
+
+- Con tu contraseña y un código de recuperación aleatorio de 100 bits, PBKDF2-SHA256 con 600.000 iteraciones saca 512 bits en tu iPhone: 256 son la clave AES-256-GCM, que no sale del dispositivo, y 256 son un permiso de escritura.
+- El servidor guarda solo el texto cifrado, el hash del código y el hash del permiso de escritura. No ve tu contraseña, tu clave ni tus datos, y sin el permiso nadie puede sobrescribir ni borrar tu copia.
+- Para recuperar en otro iPhone hacen falta el código y la contraseña. Si pierdes cualquiera de los dos, la copia no se puede abrir: no hay forma de restablecerla.
+- Lecturas limitadas a 20 por hora y por IP (con hash). «Desactivar» o «Borrar mis datos» la borra del servidor.
+
 Si publicas tu propia copia, crea tu proyecto de Supabase con `supabase/migrations/001_avisos.sql`, despliega `supabase/functions/avisos` sin verificación JWT y cambia `PUSH_URL` en `app.js` y `connect-src` en `index.html`.
 
 ## Créditos
 
-Exercise data by [MoveKit](https://movekit.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La app usa solo los metadatos (nombre, descripción, músculos, material, patrón, dificultad, mecánica y MET), traducidos al español por MoveKit. No incluye sus vídeos ni pósteres de vista previa, que llevan marca de agua y no se pueden usar en apps publicadas; enlaza a la ficha de cada ejercicio en movekit.com.
+Exercise data by [MoveKit](https://movekit.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La app usa solo los metadatos (nombre, descripción, músculos, material, patrón, dificultad, mecánica y MET), traducidos al español por MoveKit. `movekit-alt.json` es un extracto de ese catálogo (nombre, músculos principales, material y mecánica de los ejercicios de gimnasio) para proponer alternativas. No incluye sus vídeos ni pósteres de vista previa, que llevan marca de agua y no se pueden usar en apps publicadas; enlaza a la ficha de cada ejercicio en movekit.com.

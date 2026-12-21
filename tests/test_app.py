@@ -51,6 +51,15 @@ try:
         J("#tabs [data-tab=hoy]"); pg.wait_for_timeout(300); J("[data-a=painsheet]"); pg.wait_for_timeout(400)
         pg.eval_on_selector("input[data-z='zona de prueba']", "e=>{e.value=8;e.dispatchEvent(new Event('input',{bubbles:true}))}"); J("[data-a=psave]"); pg.wait_for_timeout(600)
         ok("Hoy no: molestia en zona de prueba" in pg.inner_text("#view") or primero not in pg.inner_text("#view"), "la molestia recalcula la sesión")
+        # alternativas de MoveKit al cambiar un ejercicio
+        J("[data-a=swap] >> nth=0"); pg.wait_for_timeout(700)
+        ok("Si está ocupado" in pg.inner_text("#sheet"), "alternativas del mismo músculo")
+        J("[data-a=sclose]"); pg.wait_for_timeout(500)
+        # récords por repeticiones en la ficha
+        J("#tabs [data-tab=progreso]"); pg.wait_for_timeout(300)
+        if pg.query_selector("[data-a=openex]"):
+            J("[data-a=openex] >> nth=0"); pg.wait_for_timeout(400)
+            ok("Récords por repeticiones" in pg.inner_text("#view"), "récords por repeticiones")
         ok(not errs, "sin errores de JavaScript " + str(errs[:2]))
         pg.close()
 

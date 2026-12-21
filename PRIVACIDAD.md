@@ -1,10 +1,26 @@
 # Privacidad
 
-Entreno guarda tu rutina, tus series, tu peso, tus medidas y tus molestias **solo en tu dispositivo**. No hay cuentas, analítica, cookies ni publicidad, y la app no envía tus entrenos a ningún sitio. Las copias que exportas las guardas tú donde quieras; la copia cifrada usa AES-256 con una contraseña que no se guarda.
+Entreno guarda tu rutina, tus series, tu peso, tus medidas y tus molestias **solo en tu dispositivo**. No hay cuentas, analítica, cookies ni publicidad, y la app no envía tus entrenos a ningún sitio salvo, si la activas, la copia en la nube cifrada en tu dispositivo. Las copias que exportas las guardas tú donde quieras; la copia cifrada usa AES-256 con una contraseña que no se guarda.
 
 ## Vídeos de técnica
 
 Si tu perfil incluye vídeos de Google Drive, la app no contacta con Google hasta que tocas «Ver el vídeo de la técnica». Al tocarlo, el vídeo se carga desde Google Drive y se aplica la política de privacidad de Google.
+
+## Copia en la nube (opcional)
+
+Si activas la copia en la nube, tus datos se cifran en tu dispositivo con AES-256-GCM antes de salir de él. La clave se obtiene de tu contraseña y de un código de recuperación con PBKDF2-SHA256 (600.000 iteraciones) y no se envía nunca. El servidor está en Supabase (Unión Europea, París).
+
+| Qué se guarda | Para qué | Cuánto tiempo |
+|---|---|---|
+| Tus datos cifrados (rutina, series, peso, medidas y molestias) | Recuperarlos si pierdes o cambias de dispositivo | Hasta que desactives la copia o borres tus datos |
+| Hash SHA-256 de tu código de recuperación | Encontrar tu copia | Igual que la anterior |
+| Hash SHA-256 de un permiso de escritura derivado de tu contraseña | Que solo tú puedas cambiar o borrar la copia | Igual que la anterior |
+| Hash de tu IP, con una sal del servidor | Limitar intentos y evitar abusos | 24 horas |
+
+Nadie puede leer la copia sin tu contraseña y tu código, tampoco quien administra el servidor. Contiene datos de salud (art. 9 RGPD), por eso solo viaja cifrada.
+
+- **Base legal:** tu consentimiento explícito al pulsar «Activar y subir la primera copia» (RGPD, arts. 6.1.a y 9.2.a).
+- **Retirarlo:** «Desactivar y borrar la copia de la nube» o «Borrar mis datos» la elimina del servidor al momento.
 
 ## Avisos (opcional)
 

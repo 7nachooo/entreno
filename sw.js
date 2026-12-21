@@ -1,7 +1,7 @@
 // Guarda la app completa para que abra sin cobertura en el gimnasio.
-const CACHE = 'entreno-v15';
+const CACHE = 'entreno-v16';
 const FILES = [
-  './', './index.html', './app.js', './manifest.webmanifest', './routine.example.json',
+  './', './index.html', './app.js', './manifest.webmanifest', './routine.example.json', './movekit-alt.json',
   './apple-touch-icon.png', './icon-192.png', './icon-512.png'
 ];
 self.addEventListener('install', e => {

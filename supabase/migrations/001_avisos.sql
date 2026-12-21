@@ -39,3 +39,13 @@ create table public.push_rate (ip_hash text not null, at timestamptz not null de
 create index push_rate_ip on public.push_rate (ip_hash, at);
 alter table public.push_rate enable row level security;
 revoke all on public.push_rate from anon, authenticated;
+
+-- Copia cifrada de extremo a extremo: el servidor guarda un texto que no puede leer
+create table public.cloud_backups (
+  vault_id text primary key check (vault_id ~ '^[0-9a-f]{64}$'),
+  wt_hash text not null,
+  data text not null check (length(data) <= 8000000),
+  updated_at timestamptz not null default now()
+);
+alter table public.cloud_backups enable row level security;
+revoke all on public.cloud_backups from anon, authenticated;

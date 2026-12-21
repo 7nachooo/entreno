@@ -1,4 +1,4 @@
-// Servidor de avisos de Entreno. Solo guarda la dirección de avisos de cada iPhone y a qué hora avisar.
+// Servidor de Entreno: avisos (dirección de avisos y horas) y copia cifrada de extremo a extremo (texto que no puede leer).
 // El texto de cada aviso lo escribe el propio iPhone con sus datos locales: aquí solo viaja el tipo.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { newVapid, sendPush } from './push.ts';
@@ -40,8 +40,37 @@ Deno.serve(async req => {
   try {
     if (req.method === 'GET') return json(req, { key: (await vapid()).pub });
     if (req.method !== 'POST') return json(req, { error: 'método' }, 405);
-    const len = Number(req.headers.get('content-length') || 0); if (len > 20000) return json(req, { error: 'demasiado grande' }, 413);
-    const b = await req.json().catch(() => ({}));
+    const len = Number(req.headers.get('content-length') || 0); if (len > 8500000) return json(req, { error: 'demasiado grande' }, 413);
+    const raw = await req.text(); if (raw.length > 8500000) return json(req, { error: 'demasiado grande' }, 413);
+    let b: any = {}; try { b = JSON.parse(raw); } catch { b = {}; }
+    if (b.op !== 'vput' && raw.length > 20000) return json(req, { error: 'demasiado grande' }, 413);
+    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'desconocida';
+    const limited = async (kind: string, max: number) => {
+      const h = await sha((await cfg('cron')) + '|' + kind + '|' + ip);
+      const { count } = await db.from('push_rate').select('at', { count: 'exact', head: true }).eq('ip_hash', h).gt('at', new Date(Date.now() - 3600e3).toISOString());
+      if ((count || 0) >= max) return true; await db.from('push_rate').insert({ ip_hash: h }); return false;
+    };
+    const isHex64 = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+
+    // Copia cifrada de extremo a extremo: el servidor guarda un texto que no puede descifrar
+    if (b.op === 'vget') {
+      if (!isHex64(b.vault)) return json(req, { error: 'código' }, 400);
+      if (await limited('vget', 20)) return json(req, { error: 'demasiados intentos' }, 429);
+      const { data } = await db.from('cloud_backups').select('data, updated_at').eq('vault_id', b.vault).maybeSingle();
+      return data ? json(req, data) : json(req, { error: 'no existe' }, 404);
+    }
+    if (b.op === 'vput' || b.op === 'vdel') {
+      if (!isHex64(b.vault) || !isB64u(b.wt, 40, 50)) return json(req, { error: 'código' }, 400);
+      const { data: row } = await db.from('cloud_backups').select('wt_hash').eq('vault_id', b.vault).maybeSingle();
+      const wh = await sha(b.wt);
+      if (row && row.wt_hash !== wh) return json(req, { error: 'no autorizado' }, 403);
+      if (b.op === 'vdel') { if (row) await db.from('cloud_backups').delete().eq('vault_id', b.vault); return json(req, { ok: true }); }
+      if (typeof b.data !== 'string' || b.data.length < 50 || b.data.length > 8000000 || !/^[A-Za-z0-9_-]+$/.test(b.data)) return json(req, { error: 'datos' }, 400);
+      if (await limited(row ? 'vupd' : 'vnew', row ? 120 : 5)) return json(req, { error: 'demasiados intentos' }, 429);
+      const { error } = await db.from('cloud_backups').upsert({ vault_id: b.vault, wt_hash: wh, data: b.data, updated_at: new Date().toISOString() });
+      if (error) return json(req, { error: 'no se pudo guardar' }, 500);
+      return json(req, { ok: true, at: new Date().toISOString() });
+    }
 
     if (b.op === 'tick') {
       const secret = await cfg('cron'); if (!secret || req.headers.get('x-cron') !== secret) return json(req, { error: 'no' }, 403);
@@ -62,10 +91,7 @@ Deno.serve(async req => {
       let host = ''; try { const u = new URL(s.endpoint); if (u.protocol !== 'https:') throw 0; host = u.hostname; } catch { return json(req, { error: 'suscripción' }, 400); }
       if (!PUSH_HOSTS.test(host) || String(s.endpoint).length > 1000 || !isB64u(keys.p256dh, 80, 100) || !isB64u(keys.auth, 16, 30)) return json(req, { error: 'suscripción' }, 400);
       // Límite: 5 altas por hora y por IP. Solo se guarda el hash de la IP con una sal propia del servidor.
-      const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'desconocida', ipHash = await sha((await cfg('cron')) + '|' + ip);
-      const { count: recent } = await db.from('push_rate').select('at', { count: 'exact', head: true }).eq('ip_hash', ipHash).gt('at', new Date(Date.now() - 3600e3).toISOString());
-      if ((recent || 0) >= 5) return json(req, { error: 'demasiados intentos' }, 429);
-      await db.from('push_rate').insert({ ip_hash: ipHash });
+      if (await limited('sub', 5)) return json(req, { error: 'demasiados intentos' }, 429);
       const { count } = await db.from('push_subs').select('id', { count: 'exact', head: true }); if ((count || 0) >= MAX_SUBS) return json(req, { error: 'lleno' }, 503);
       const bytes = crypto.getRandomValues(new Uint8Array(32)), token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       await db.from('push_subs').delete().eq('endpoint', s.endpoint);

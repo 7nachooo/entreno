@@ -32,6 +32,7 @@ const isStr = (v, max = 120) => typeof v === 'string' && v.length <= max;
 const isNum = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(dt(v));
 const isId = v => typeof v === 'string' && /^[\w.:-]{1,80}$/u.test(v.normalize('NFC').replace(/[^\x00-\x7F]/g, 'x'));
+const isTime = v => isStr(v, 40) && !isNaN(Date.parse(v));
 const fail = what => { throw new Error('Archivo no válido: ' + what); };
 const strList = (a, max = 20) => Array.isArray(a) ? a.filter(x => isStr(x, 80)).slice(0, max) : [];
 const strMap = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o).slice(0, 40)) if (isStr(k, 80) && isStr(v, 200) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype') out[k] = v; return out; };
@@ -108,7 +109,7 @@ function cleanData(d) {
   return {
     sessions: arr(d.sessions, 5000).map(x => { if (!isDate(x.date)) fail('sesión'); return { id: x.date, date: x.date, code: x.code === null ? null : opt(x.code, v => /^[A-Za-z0-9_-]{1,12}$/.test(v), undefined),
       cinta: opt(x.cinta, v => isNum(v, 0, 300), 0), energia: opt(x.energia, v => isNum(v, 1, 5), null), sueno: opt(x.sueno, v => isNum(v, 1, 5), null), nota: opt(x.nota, v => isStr(v, 2000), ''),
-      alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true,
+      alt: alt(x.alt), checked: x.checked === true, cintaSet: x.cintaSet === true, fin: x.fin === true, start: opt(x.start, isTime, null), end: opt(x.end, isTime, null),
       notes: strMap(x.notes), swap: Object.fromEntries(Object.entries(strMap(x.swap)).filter(([k]) => /^\d{1,2}$/.test(k))),
       mob: Array.isArray(x.mob) ? x.mob.filter(v => isNum(v, 0, 7) && Number.isInteger(v)).slice(0, 8) : [] }; }),
     sets: arr(d.sets, 100000).map(x => { if (!isId(x.id) || !isDate(x.date) || !isStr(x.ex, 80)) fail('serie');
@@ -213,6 +214,12 @@ function proposal(ex, name, date, n) {
     const kg = nextWeight(name, top, ex.inc);
     return { kg, reps: Array(n).fill(ex.lo), last, up: kg > top };
   }
+  // dos sesiones seguidas con el mismo peso y todas las series por debajo del rango: baja un escalón
+  if (ex.inc && ex.lo && ex.unit !== 's' && top > ex.inc && h.length >= 2) {
+    const pv = h[h.length - 2], ptop = Math.max(...pv.sets.map(s => +s.kg || 0));
+    if (ptop === top && atTop.every(s => s.reps < ex.lo) && pv.sets.filter(s => (+s.kg || 0) === top).every(s => s.reps < ex.lo))
+      return { kg: Math.round((top - ex.inc) * 100) / 100, reps: Array(n).fill(ex.lo), last, up: false, down: true };
+  }
   const reps = Array.from({ length: n }, (_, j) => { const ls = atTop[j] || atTop[atTop.length - 1]; return ex.unit === 's' ? ex.hi : ex.hi ? Math.min(ex.hi, ls.reps + 1) : ls.reps; });
   return { kg: top, reps, last, up: false };
 }
@@ -277,7 +284,7 @@ function plan(date) {
   const ses = R.sessions[code], w = cycleWeek(date), s = session(date), alt = (s && s.alt) || {}, swap = (s && s.swap) || {};
   let g = 0; const grp = ses.ex.map((e, i) => { const id = g; if (!e.ss) g++; return id; });
   const pains = Object.fromEntries(ZN().map(z => [z, (painToday(date, z) || {}).v || 0]));
-  const has = (list, name) => (list || []).some(k => name.includes(k));
+  const has = (list, name) => (list || []).some(k => name.includes(k)), dl = deloadOn(date);
   const items = ses.ex.map((ex, i) => {
     let name = Object.hasOwn(swap, String(i)) ? swap[i] : alt[i] && ex.alt ? ex.alt : ex.n, skip = '', note = ex.note, hurt = false, lighter = false;
     for (const z of zones()) {
@@ -287,11 +294,12 @@ function plan(date) {
       for (const [k, t] of Object.entries(z.notes || {})) if (name.includes(k)) { note = t; hurt = true; }
       if (has(z.lighter, name)) { lighter = true; hurt = true; }
     }
-    const n = setsFor(ex, w), p = proposal(ex, name, date, n);
+    const n = dl ? Math.ceil(setsFor(ex, w) / 2) : setsFor(ex, w), p = proposal(ex, name, date, n);
     if (lighter && p.kg) { p.kg = Math.max(0, p.kg - (ex.inc || 2.5)); p.up = false; }
+    if (dl && p.kg && ex.inc) { p.kg = roundTo(p.kg * .9, ex.inc); p.up = p.down = false; }
     return { i, ex, name, n, p, note, hurt, skip, g: grp[i], swapped: Object.hasOwn(swap, String(i)), done: setsOn(date, name) };
   });
-  return { code, ses, w, items, pains };
+  return { code, ses, w, items, pains, dl };
 }
 const freeSlot = x => { for (let j = 0; j < x.n; j++) if (!x.done.some(d => d.order === j + 1)) return j; return -1; };
 const fmtSet = (s, isS) => isS ? s.reps + ' s' : (s.kg ? nf(s.kg, 2) + '×' : '') + s.reps;
@@ -325,10 +333,12 @@ function vHoy() {
   const planned = P.items.filter(x => !x.skip).reduce((a, x) => a + x.n, 0), done = P.items.reduce((a, x) => a + x.done.length, 0);
   const doneSets = P.items.flatMap(x => x.done), vol = doneSets.reduce((a, d) => a + (+d.kg || 0) * (+d.reps || 0), 0);
   const ts = doneSets.map(d => Date.parse(d.ts)).filter(Boolean).sort((a, b) => a - b);
-  const mins = ts.length ? Math.max(1, Math.round(((isToday && current(P) ? Date.now() : ts[ts.length - 1]) - ts[0]) / 60000)) : 0;
-  const dur = mins >= 60 ? Math.floor(mins / 60) + ' h ' + pad(mins % 60) : mins + ' min';
-  const prog = `<section class="card live"><div><span>Duración</span><b class="n">${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
-  <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${rirTxt(P.w)}</p></section>`;
+  const t0 = s && s.start ? Date.parse(s.start) : ts[0], running = isToday && !!t0 && !(s && s.end) && !!current(P);
+  const t1 = s && s.end ? Date.parse(s.end) : running ? Date.now() : ts[ts.length - 1];
+  const mins = t0 && t1 ? Math.max(0, Math.round((t1 - t0) / 60000)) : 0, dur = fmtMins(mins);
+  const startB = isToday && !(s && s.start) && !done ? '<button class="btn main wide" data-a="sstart" style="margin-top:12px">Empezar sesión</button>' : '';
+  const prog = `<section class="card live"><div><span>Duración</span><b class="n" id="dur"${running ? ` data-t0="${t0}"` : ''}>${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
+  <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${P.dl ? 'Semana de descarga: la mitad de las series, un 10 % menos de peso y RIR 3 o más.' : rirTxt(P.w)}</p>${startB}</section>`;
   const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
   const cards = P.items.map((x, k) => x.skip ? exCard(P, x, k) : x.i === show ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
   const fin = (s && s.fin) || (!cur && done > 0), SM = fin ? summary(date) : null;
@@ -340,7 +350,7 @@ function vHoy() {
   <p class="lbl" style="margin-top:14px">Sueño, de 1 a 5</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.sueno === v ? ' on' : ''}" data-a="sens" data-k="sueno" data-v="${v}" aria-pressed="${!!(s && s.sueno === v)}">${v}</button>`).join('')}</div></section>
   <section class="card"><p class="lbl">Notas</p><textarea id="nota" data-f="nota" aria-label="Notas de la sesión" placeholder="Qué has cambiado, cómo te has sentido">${esc(s ? s.nota : '')}</textarea></section>`;
   const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px">Terminar sesión</button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
-  return head + (isToday && !done ? weekRow(date) + backupNag() : '') + allDone + check + (fin ? '' : prog) + painLine + cards + tail + finBtn;
+  return head + (isToday && !done ? weekRow(date) + backupNag() + coachCard() : '') + allDone + check + (fin ? '' : prog) + painLine + cards + tail + finBtn;
 }
 function vRest(date) {
   const dow = dt(date).getDay(), mob = (R.mobilityDays || []).includes(dow);
@@ -361,7 +371,7 @@ function vRest(date) {
 function sumCard(M) {
   const dv = M.prevVol != null ? M.vol - M.prevVol : null;
   return `<section class="card pad sum"><p class="big">Sesión completada</p>
-  <div class="sumg"><div><span>Duración</span><b class="n">${M.mins != null ? (M.mins >= 60 ? Math.floor(M.mins / 60) + ' h ' + pad(M.mins % 60) : M.mins + ' min') : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(M.vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${M.sets}</b></div></div>
+  <div class="sumg"><div><span>Duración</span><b class="n">${M.mins != null ? fmtMins(M.mins) : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(M.vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${M.sets}</b></div></div>
   ${dv != null && Math.abs(dv) >= 1 ? `<p class="cmp n"><span class="${dv > 0 ? 'ok' : 'mut'}">${dv > 0 ? '+' : '−'}${nf(Math.abs(dv), 0)} kg de volumen</span> frente a la anterior, el ${esc(fdate(M.prevDate, { day: 'numeric', month: 'short' }))}.</p>` : ''}
   ${M.kcal ? `<p class="cmp n">Gasto estimado: <span>${M.kcal} kcal</span>, con tu peso y la intensidad de cada ejercicio.</p>` : ''}
   <button class="list-btn" style="padding-bottom:0" data-a="sharesum">Compartir resumen</button>
@@ -381,7 +391,7 @@ function exCard(P, x, k, isCur) {
   const isS = ex.unit === 's', bw = ex.inc === 0 && !(p.kg > 0);
   const range = ex.hi ? (ex.lo === ex.hi ? ex.hi : ex.lo + '–' + ex.hi) + (isS ? ' s' : ' reps') : 'al fallo';
   const target = isS ? `<b class="n">${ex.hi} s</b><span>${n} series</span>` : bw ? `<b class="n">${p.reps[0] ? p.reps.join(', ') : range}</b><span>peso corporal, ${range}</span>`
-    : p.kg == null ? `<b class="n">–</b><span>${range}. Primera vez: anota el peso en la primera serie.</span>` : `<b class="n">${nf(p.kg, 2)} kg</b><span>${range}</span>${p.up ? '<span class="up">sube peso</span>' : ''}`;
+    : p.kg == null ? `<b class="n">–</b><span>${range}. Primera vez: anota el peso en la primera serie.</span>` : `<b class="n">${nf(p.kg, 2)} kg</b><span>${range}</span>${p.up ? '<span class="up">sube peso</span>' : p.down ? '<span class="dn">baja peso</span>' : ''}`;
   const last = '';
   const firstK = P.items.findIndex(y => !y.skip), WU = !isS && p.kg > 20 && ((k === firstK && ex.rest >= 120) || ex.rest >= 180) ? [[.5, 8], [.7, 5], [.85, 3]].map(([f, r]) => ({ kg: roundTo(p.kg * f, ex.inc || 2.5), reps: r })) : [], wDone = warmsOn(S.date, name);
   const warmRows = WU.map((w, k) => { const d = wDone.find(s => s.order === 101 + k);
@@ -410,7 +420,7 @@ function exCard(P, x, k, isCur) {
   ${mates.length ? `<p class="note">Superserie con ${esc(mates.map(m => m.name).join(' y '))}: alterna una serie de cada.</p>` : ''}
   ${myNote ? `<p class="exnote">${esc(myNote)}</p>` : lastNote ? `<p class="note">La última vez: ${esc(lastNote)}</p>` : ''}`;
   return `<section class="card ex${isCur ? ' cur' : ''}"><div class="top"><h2>${esc(name)}</h2>${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
-  <div class="target">${target}</div>${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${dots}</section>`;
+  <div class="target">${target}</div>${p.down ? `<p class="note">Dos sesiones por debajo de ${ex.lo} repeticiones con ${nf(p.kg + ex.inc, 2)} kg. Baja ${nf(ex.inc, 2)} kg, completa el rango y vuelve a subir desde ahí.</p>` : ''}${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${dots}</section>`;
 }
 
 /* ================= hoja inferior ================= */
@@ -476,6 +486,7 @@ function swapSheet(i) {
   Object.values(R.sessions).forEach(s => s.ex.forEach(e => { if (e.m === ex.m) [e.n, e.alt].forEach(n => { if (n && !opts.includes(n)) opts.push(n); }); }));
   openSheet(`<p class="big">Cambiar ${esc(x.name)}</p><p class="sub" style="margin:2px 0 10px">Solo para hoy. Se mantienen las series y el rango.</p>
   <div class="card">${opts.map(n => `<button class="row" data-a="swapto" data-i="${i}" data-n="${esc(n)}"><div class="g"><b>${esc(n)}</b>${n === ex.n ? '<small>El de tu rutina</small>' : ''}</div>${n === x.name ? '<span class="v ok">Actual</span>' : ''}</button>`).join('')}</section>
+  ${(() => { const alts = altsFor(ex.n); return alts.length ? `<p class="lbl">Si está ocupado: mismo músculo, otro material</p><div class="card">${alts.map(e => `<button class="row" data-a="swapto" data-i="${i}" data-n="${esc(e.name)}"><div class="g"><b>${esc(e.name)}</b><small>${esc(e.equip.join(', '))}</small></div>${e.name === x.name ? '<span class="v ok">Actual</span>' : ''}</button>`).join('')}</div><p class="credit" style="margin:-4px 4px 12px">${MK_CREDIT}</p>` : ''; })()}
   <p class="lbl">Otro ejercicio</p><form id="swapform" data-i="${i}" style="display:flex;gap:8px"><input class="pw" style="margin:0;flex:1" id="swapname" maxlength="60" autocomplete="off" placeholder="Nombre" aria-label="Nombre del ejercicio"><button class="btn main" type="submit">Usar</button></form>
   <button class="btn wide" style="margin-top:12px" data-a="sclose">Cancelar</button>`.replace('</section>', '</div>'));
 }
@@ -508,7 +519,7 @@ function passSheet(msg) {
 function wipeSheet() {
   openSheet(`<p class="big" style="margin-bottom:4px">Borrar todos tus datos</p>
   <p class="sub" style="margin-bottom:14px">Se borran tu rutina, tus ${mem.sets.size} series, tus pesos y tus molestias de este dispositivo. No se puede deshacer. Si quieres conservarlos, exporta antes una copia.</p>
-  <div style="display:flex;gap:8px"><button class="btn" style="flex:1;background:var(--hurt);border-color:var(--hurt);color:#0B0B0B" data-a="wipeok">Borrar todo</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
+  ${CLOUD() ? '<p class="sub" style="margin:-6px 0 14px">También se borra tu copia en la nube.</p>' : ''}<div style="display:flex;gap:8px"><button class="btn" style="flex:1;background:var(--hurt);border-color:var(--hurt);color:#0B0B0B" data-a="wipeok" data-cloud="1">Borrar todo</button><button class="btn" data-a="sclose">Cancelar</button></div>`);
 }
 async function importText(text, pass) {
   let d; try { d = JSON.parse(text); } catch { fail('no es JSON'); }
@@ -544,14 +555,17 @@ function vSemana() {
   Object.values(R.sessions).forEach(s => s.ex.forEach(e => { const n = setsFor(e, w); add(e.m, n, 'plan'); add(e.m2, n / 2, 'plan'); }));
   all('sets').filter(x => x.date >= mon && x.date <= addDays(mon, 6) && (x.rir == null || x.rir <= 3)).forEach(x => { const e = lookup[x.ex]; if (e) { add(e.m, 1, 'done'); add(e.m2, .5, 'done'); } });
   const bars = Object.entries(musc).sort((a, b) => b[1].plan - a[1].plan).map(([m, v]) => { const pc = Math.min(100, v.done / v.plan * 100); return `<div><span class="m">${esc(cap(m))}</span><i><em class="${pc >= 100 ? 'full' : ''}" style="width:${pc}%"></em></i><span>${nf(v.done)} / ${nf(v.plan)}</span></div>`; }).join('');
+  const lo = Object.entries(musc).filter(([m, v]) => v.plan > 0 && v.plan < 10 && !['hombro anterior', 'abdomen', 'gemelo'].includes(m)).map(([m]) => m), hi = Object.entries(musc).filter(([, v]) => v.plan > 22).map(([m]) => m);
+  const listY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
+  const vadv = [lo.length ? `Menos de 10 series a la semana en ${esc(listY(lo))}. Para que crezca, apunta a 10–20: añade 2 o 3 series en tu rutina.` : '', hi.length ? `Más de 22 series en ${esc(listY(hi))}. Si te cuesta recuperar o se estanca, quita alguna.` : ''].filter(Boolean).map(t => `<p class="note" style="margin:10px 0 0">${t}</p>`).join('');
   const past = [...new Set(all('sets').map(x => x.date))].filter(d => d < mon).sort().reverse().slice(0, 12);
   const hist = past.map(d => { const M = summary(d), c = codeFor(d);
     return `<button class="row" data-a="goday" data-d="${d}"><div class="g"><b>${esc(c && R.sessions[c] ? R.sessions[c].name : 'Entreno')}</b><small class="n">${esc(cap(fdate(d)))}, ${M.sets} series${M.recs.length ? `, <span class="recc">${M.recs.length} ${M.recs.length === 1 ? 'récord' : 'récords'}</span>` : ''}</small></div><span class="v n">${nf(M.vol, 0)}<small> kg</small></span></button>`; }).join('');
   return `<div class="hd"><div><h1>Semana</h1><p class="sub">${R.cycle === false ? 'Tu rutina, día a día.' : esc(cap(WEEK[w])) + '.'}</p></div></div>
-  ${weekRow()}
+  ${weekRow()}${coachCard()}
   ${R.cycle === false ? '' : `<section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>`}
   <section class="card">${rows}</section>
-  <section class="card"><p class="lbl">Series efectivas por músculo esta semana, hechas frente a planificadas</p><div class="bars">${bars}</div></section>
+  <section class="card"><p class="lbl">Series efectivas por músculo esta semana, hechas frente a planificadas</p><div class="bars">${bars}</div>${vadv}</section>
   ${hist ? `<h2 class="sec">Historial</h2><section class="card">${hist}</section>` : ''}`;
 }
 
@@ -597,6 +611,7 @@ function vEjercicio(n) {
   ${pts.length ? `<section class="card stats">${stat('Mejor 1RM', nf(best, 0) + '<small> kg</small>', esc(fdate(bestD, { day: 'numeric', month: 'short' })))}${stat('Último', nf(last.y, 0) + '<small> kg</small>', esc(last.set))}${stat('Sesiones', h.length, recs.size + (recs.size === 1 ? ' récord' : ' récords'))}</section>` : ''}
   ${S.chart ? `<section class="card"><div class="seg c3" style="margin-top:14px">${Object.entries(ML).map(([k, l]) => `<button class="btn${M === k ? ' on' : ''}" data-a="metric" data-v="${k}" aria-pressed="${M === k}">${l}</button>`).join('')}</div><div class="chart" id="chart"></div></section>` : ''}${best ? (() => { let inc = 2.5; Object.values(R.sessions).forEach(ss => ss.ex.forEach(e => { if (e.n === n || e.alt === n) inc = e.inc || 2.5; }));
     return `<h2 class="sec">Pesos para cada rango</h2><section class="card pad"><p class="sub" style="margin:0 0 12px">Calculado con tu mejor 1RM estimado, ${nf(best, 0)} kg. Es una guía, no un máximo.</p><div class="pct">${[3, 5, 8, 10, 12, 15].map(r => `<div><span>${r} reps</span><b class="n">${nf(roundTo(best / (1 + r / 30), inc), 2)}<small> kg</small></b></div>`).join('')}</div></section>`; })() : ''}
+  ${repRecords(h)}
   ${mkOf(n) ? `<h2 class="sec">Ficha del ejercicio</h2><section class="card">${mkHtml(n, true)}</section>` : ''}
   ${howOf(n) ? `<h2 class="sec">Cómo se hace</h2><section class="card pad">${howHtml(n)}</section>` : ''}<h2 class="sec">Sesiones</h2><section class="card">${list}</section>`;
 }
@@ -730,8 +745,8 @@ function vCuerpo() {
   ${avisosCard()}
   <section class="card"><p class="lbl">Pantalla encendida mientras entrenas</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))">${(() => { let on = true; try { on = localStorage.getItem('awake') !== '0'; } catch {} return [['1', 'Sí'], ['0', 'No']].map(([v, l]) => `<button class="btn${(on ? '1' : '0') === v ? ' on' : ''}" data-a="awake" data-v="${v}">${l}</button>`).join(''); })()}</div></section>
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
-  <h2 class="sec">Tus datos</h2><section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
-    <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. ${lastBackup() ? 'Última copia: ' + (dayDiff(lastBackup(), today()) === 0 ? 'hoy' : 'hace ' + dayDiff(lastBackup(), today()) + ' días') + '. ' : 'Aún no has hecho ninguna copia. '}Tus entrenos no salen de aquí salvo en las copias que exportes tú. Si activas los avisos, el servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
+  <h2 class="sec">Tus datos</h2>${cloudCard()}<section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
+    <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. ${lastBackup() ? 'Última copia: ' + (dayDiff(lastBackup(), today()) === 0 ? 'hoy' : 'hace ' + dayDiff(lastBackup(), today()) + ' días') + '. ' : 'Aún no has hecho ninguna copia. '}Tus entrenos no salen de aquí salvo en las copias que exportes tú y, si la activas, en la copia en la nube, cifrada en este iPhone antes de enviarla. Si activas los avisos, el servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
   <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>
   ${R.mk && Object.keys(R.mk).length ? `<p class="credit" style="margin:4px 16px 8px">${MK_CREDIT}</p>` : ''}`;
 }
@@ -771,6 +786,7 @@ function vStart() {
   return `<div class="hd"><div><h1>Entreno</h1><p class="sub">Registro de gimnasio que funciona sin conexión</p></div></div>
   <section class="card pad"><p class="big" style="margin-bottom:6px">Tus datos son solo tuyos</p><p class="sub" style="margin:0">Rutina, series, peso y molestias se guardan solo en este dispositivo. No hay cuentas ni analítica. Los avisos son opcionales: si los activas, un servidor guarda la dirección de avisos de este iPhone y a qué hora avisar, nada de tus entrenos.</p></section>
   <section style="display:grid;gap:8px"><label class="btn main wide" style="display:grid;place-items:center">Importar mi archivo (JSON)<input type="file" accept="application/json,.json" id="imp" hidden></label>
+  <button class="btn wide" data-a="cloudget">Recuperar mi copia de la nube</button>
   <button class="btn wide" data-a="template">Empezar con la plantilla PPL de 5 días</button></section>`;
 }
 
@@ -797,7 +813,8 @@ function summary(date) {
 function summary0(date) {
   const sets = (idx().byDate.get(date) || []).filter(isWork); if (!sets.length) return null;
   const vol = sets.reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0), ts = sets.map(x => Date.parse(x.ts)).filter(Boolean).sort((a, b) => a - b);
-  const mins = ts.length > 1 ? Math.round((ts[ts.length - 1] - ts[0]) / 60000) : null;
+  let mins = ts.length > 1 ? Math.round((ts[ts.length - 1] - ts[0]) / 60000) : null;
+  const se = session(date); if (se && se.start) { const a = Date.parse(se.start), z = se.end ? Date.parse(se.end) : ts[ts.length - 1]; if (z > a && z - a < 10 * 3600e3) mins = Math.round((z - a) / 60000); }
   const recs = []; for (const name of new Set(sets.map(x => x.ex))) { const prev = Math.max(0, ...history(name, date).map(h => bestE1(h.sets))); const mine = sets.filter(x => x.ex === name); let b = null; mine.forEach(x => { if (!b || e1(+x.kg, +x.reps) > e1(+b.kg, +b.reps)) b = x; }); if (prev && b && e1(+b.kg, +b.reps) > prev + .01) recs.push({ name, set: b }); }
   const code = codeFor(date); let prevVol = null, prevDate = null;
   if (code) { const past = [...idx().byDate.keys()].filter(d => d < date && codeFor(d) === code).sort(); prevDate = past[past.length - 1]; if (prevDate) prevVol = (idx().byDate.get(prevDate) || []).filter(isWork).reduce((a, x) => a + (+x.kg || 0) * (+x.reps || 0), 0); }
@@ -932,12 +949,12 @@ function refresh() { const a = document.activeElement; if (a && a.id === 'nota')
 function logSet(i, j, ask) {
   const P = plan(S.date), x = P.items.find(it => it.i === i), ex = x.ex;
   const reps = x.p.reps[j] ?? x.p.reps[x.p.reps.length - 1] ?? (ex.lo || 10);
-  const st = { id: null, name: x.name, order: j + 1, kg: x.p.kg ?? 0, reps, rir: rirFor(ex, P.w), inc: ex.inc || 2.5, unit: ex.unit, rest: ex.rest, bw: ex.inc === 0 && !(x.p.kg > 0) };
+  const st = { id: null, name: x.name, order: j + 1, kg: x.p.kg ?? 0, reps, rir: P.dl ? 3 : rirFor(ex, P.w), inc: ex.inc || 2.5, unit: ex.unit, rest: ex.rest, bw: ex.inc === 0 && !(x.p.kg > 0) };
   if (x.p.kg == null || ask) { if (x.p.kg == null) st.kg = 20; S.sheet = { kind: 'edit', ...st }; return editSheet(); }
   saveSet(st);
 }
 async function saveSet(st) {
-  const s = ensureSession(S.date, codeFor(S.date)); await put('sessions', s);
+  const s = ensureSession(S.date, codeFor(S.date)); if (!s.start && S.date === today() && !all('sets').some(x => x.date === S.date)) s.start = new Date().toISOString(); await put('sessions', s);
   const prev = Math.max(0, ...history(st.name, S.date).map(h => bestE1(h.sets)));
   const obj = st.id ? { ...mem.sets.get(st.id), kg: st.kg, reps: st.reps, rir: st.rir, t: st.t } : { id: uid(), date: S.date, ex: st.name, order: st.order, kg: st.kg, reps: st.reps, rir: st.rir, t: st.t, ts: new Date().toISOString() };
   if (!obj.t) delete obj.t;
@@ -1023,7 +1040,7 @@ document.addEventListener('click', async e => {
     case 'bar': try { localStorage.setItem('bar', b.dataset.v); } catch {} editSheet(); break;
     case 'logwarm': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); await saveSet({ id: null, name: x.name, order: 101 + +b.dataset.k, kg: +b.dataset.kg, reps: +b.dataset.r, rir: null, t: 'w', inc: x.ex.inc || 2.5, unit: x.ex.unit }); break; }
     case 'note': S.sheet = { kind: 'note' }; noteSheet(b.dataset.n); break;
-    case 'swap': S.sheet = { kind: 'swap' }; swapSheet(+b.dataset.i); break;
+    case 'swap': S.sheet = { kind: 'swap' }; await mkAlt(); swapSheet(+b.dataset.i); break;
     case 'swapto': { const s = ensureSession(S.date, codeFor(S.date)), P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); s.swap = { ...(s.swap || {}) };
       if (b.dataset.n === x.ex.n) delete s.swap[b.dataset.i]; else s.swap[b.dataset.i] = b.dataset.n; await put('sessions', s); S.open = +b.dataset.i; closeSheet(); break; }
     case 'measure': S.sheet = { kind: 'measure' }; measureSheet(); break;
@@ -1033,8 +1050,18 @@ document.addEventListener('click', async e => {
       try { await navigator.clipboard.writeText(txt); toast('Resumen copiado.'); } catch { toast('No se pudo compartir.'); } break; }
     case 'awake': try { localStorage.setItem('awake', b.dataset.v); } catch {} keepAwake(); render(); break;
     case 'how': S.sheet = { kind: 'how' }; howSheet(b.dataset.n); break;
-    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; await put('sessions', s); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
-    case 'unfinish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = false; await put('sessions', s); render(); break; }
+    case 'sstart': { const s = ensureSession(S.date, codeFor(S.date)); s.start = new Date().toISOString(); s.end = null; await put('sessions', s); render(); break; }
+    case 'deload': await put('meta', { id: 'deload', data: { from: monday(today()) } }); toast('Semana de descarga: la mitad de las series y un 10 % menos de peso.'); render(); break;
+    case 'deloadno': case 'deloadoff': await put('meta', { id: 'deload', data: { snooze: today() } }); render(); break;
+    case 'cloudon': S.sheet = { kind: 'cloud', mode: 'on', code: newCode() }; cloudSheet(); break;
+    case 'cloudget': S.sheet = { kind: 'cloud', mode: 'get' }; cloudSheet(); break;
+    case 'cloudcode': S.sheet = { kind: 'cloud', mode: 'code' }; cloudSheet(); break;
+    case 'cloudcopy': try { await navigator.clipboard.writeText(CLOUD().code); toast('Código copiado.'); } catch { toast('No se pudo copiar.'); } break;
+    case 'cloudnow': { const r = await cloudPut(true); toast(r === true ? 'Copia guardada en la nube.' : r || 'No se pudo hacer la copia.'); render(); break; }
+    case 'cloudoff': if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar la copia de la nube'; break; }
+      try { await cloudDel(); toast('Copia en la nube borrada.'); } catch { toast('Sin conexión: no se pudo borrar.'); } render(); break;
+    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
+    case 'unfinish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = false; s.end = null; idx().sum.delete(S.date); await put('sessions', s); render(); break; }
     case 'mob': { const s = ensureSession(S.date, codeFor(S.date)), k = +b.dataset.k; s.mob = (s.mob || []).includes(k) ? s.mob.filter(v => v !== k) : [...(s.mob || []), k]; await put('sessions', s); render(); break; }
     case 'logprev': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i), pv = x.p.last && x.p.last.sets[+b.dataset.j]; if (!pv) break;
       await saveSet({ id: null, name: x.name, order: +b.dataset.j + 1, kg: +pv.kg || 0, reps: +pv.reps, rir: rirFor(x.ex, P.w), inc: x.ex.inc || 2.5, unit: x.ex.unit, rest: x.ex.rest }); break; }
@@ -1046,7 +1073,7 @@ document.addEventListener('click', async e => {
     case 'nagoff': try { localStorage.setItem('nag', today()); } catch {} render(); break;
     case 'expenc': S.sheet = { kind: 'pass', mode: 'export' }; passSheet(); break;
     case 'wipe': S.sheet = { kind: 'wipe' }; wipeSheet(); break;
-    case 'wipeok': { await disablePush(true); try { idb && idb.close(); } catch {} await new Promise(r => { const q = indexedDB.deleteDatabase('entreno'); q.onsuccess = q.onerror = q.onblocked = r; });
+    case 'wipeok': { await disablePush(true); if (CLOUD() && b.dataset.cloud) { try { await cloudDel(); } catch {} } try { idb && idb.close(); } catch {} await new Promise(r => { const q = indexedDB.deleteDatabase('entreno'); q.onsuccess = q.onerror = q.onblocked = r; });
       try { localStorage.clear(); } catch {} try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
       location.reload(); break; }
     case 'template': try { const t = cleanProfile(await (await fetch('routine.example.json')).json()); const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); t.cycleStart = ymd(d); R = t; await put('meta', { id: 'profile', data: R }); render(); } catch { toast('No se pudo cargar la plantilla.'); } break;
@@ -1088,6 +1115,7 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'measform') { e.preventDefault(); const f = new FormData(e.target), prev = mem.body.get(today()) || { id: today(), date: today(), kg: null };
     const obj = { ...prev }; for (const k of ['waist', 'chest', 'arm', 'thigh']) { const v = parseFloat(String(f.get(k) || '').replace(',', '.')); obj[k] = Number.isFinite(v) && v >= 10 && v <= 250 ? Math.round(v * 10) / 10 : null; }
     await put('body', obj); closeSheet(); toast('Medidas guardadas.'); return; }
+  if (e.target.id === 'cloudform') { e.preventDefault(); return cloudSubmit(); }
   if (e.target.id !== 'passform') return; e.preventDefault();
   const p1 = $('#pw1').value, p2 = $('#pw2') ? $('#pw2').value : p1, st = S.sheet;
   if (st.mode === 'export') {
@@ -1100,7 +1128,142 @@ document.addEventListener('submit', async e => {
 });
 let wasW = innerWidth; new ResizeObserver(() => { if (innerWidth !== wasW) { wasW = innerWidth; drawChart(); tabX = null; moveTab(); } }).observe(document.body);
 addEventListener('online', () => { syncPush(true); if (S.rest) pushRest(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncPush(); if (S.date !== today() && !S.sheet) S.date = today(); tick(); refresh(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) cloudPut(); if (!document.hidden) { syncPush(); if (S.date !== today() && !S.sheet) S.date = today(); tick(); refresh(); } });
+
+/* ================= entrenador: descarga cuando varios ejercicios se estancan ================= */
+const fmtMins = m => m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) : m + ' min';
+const deloadState = () => (mem.meta.get('deload') || {}).data || {};
+const deloadOn = date => { const d = deloadState(); return !!(d.from && date >= d.from && date <= addDays(d.from, 6)); };
+function stalled() {
+  const I = idx(), key = 'stall|' + today(); if (I.hist.has(key)) return I.hist.get(key);
+  const out = [], seen = new Set();
+  Object.values(R.sessions).forEach(s => s.ex.forEach(e => { if (seen.has(e.n) || e.unit === 's' || !e.inc) return; seen.add(e.n);
+    const h = history(e.n, today()).filter(x => bestE1(x.sets)); if (h.length < 5 || dayDiff(h[h.length - 1].date, today()) > 21) return;
+    const before = Math.max(...h.slice(0, -3).map(x => bestE1(x.sets))), now = Math.max(...h.slice(-3).map(x => bestE1(x.sets)));
+    if (now <= before + .01) out.push(e.n); }));
+  I.hist.set(key, out); return out;
+}
+function coachCard() {
+  if (R.cycle !== false) return '';   // el ciclo de 4 semanas ya lleva su semana de descarga
+  const D = deloadState(), t = today();
+  if (deloadOn(t)) return `<section class="card pad"><p class="big">Semana de descarga</p><p class="sub" style="margin:4px 0 0">La mitad de las series y un 10 % menos de peso hasta el domingo. La semana que viene vuelves a tus cargas.</p><button class="list-btn" style="padding-bottom:0" data-a="deloadoff">Quitar la descarga</button></section>`;
+  if ((D.from && dayDiff(D.from, t) < 35) || (D.snooze && dayDiff(D.snooze, t) < 14)) return '';
+  const st = stalled(); if (st.length < 3) return '';
+  const names = st.length > 4 ? st.slice(0, 3).join(', ') + ' y ' + (st.length - 3) + ' más' : st.slice(0, -1).join(', ') + ' y ' + st[st.length - 1];
+  return `<section class="card pad nag"><p class="big">${st.length} ejercicios estancados</p><p class="sub" style="margin:4px 0 12px">${esc(names)} no mejoran desde hace 3 sesiones. Una semana de descarga ayuda a recuperar y volver a progresar.</p>
+  <div style="display:flex;gap:8px"><button class="btn main" style="flex:1" data-a="deload">Descargar esta semana</button><button class="btn" data-a="deloadno">Ahora no</button></div></section>`;
+}
+// Mejor peso movido con al menos N repeticiones
+function repRecords(h) {
+  const work = h.flatMap(x => x.sets.filter(s => +s.kg > 0).map(s => ({ kg: +s.kg, reps: +s.reps, date: x.date }))); if (!work.length) return '';
+  const cells = [1, 3, 5, 8, 10, 12].map(r => { let b = null; for (const s of work) if (s.reps >= r && (!b || s.kg > b.kg || (s.kg === b.kg && s.date < b.date))) b = s;
+    return b ? `<div><span>${r === 1 ? '1 rep' : r + ' reps'}</span><b class="n">${nf(b.kg, 2)}<small> kg</small></b><small>${b.reps > r ? 'con ' + b.reps + ', ' : ''}${esc(fdate(b.date, { day: 'numeric', month: 'short', year: '2-digit' }))}</small></div>` : ''; }).join('');
+  return `<h2 class="sec">Récords por repeticiones</h2><section class="card pad"><p class="sub" style="margin:0 0 12px">Lo más pesado que has movido haciendo al menos esas repeticiones.</p><div class="pct rr">${cells}</div></section>`;
+}
+
+/* ================= alternativas de MoveKit cuando la máquina está ocupada ================= */
+let MKA = null; const LOAD = new Set(['Máquina', 'Polea', 'Mancuerna', 'Barra', 'Disco', 'Kettlebell', 'Landmine', 'Barras paralelas', 'Barra de dominadas']);
+async function mkAlt() {
+  if (MKA) return MKA;
+  try { const d = await (await fetch('movekit-alt.json')).json(); const L = a => Array.isArray(a) ? a.filter(v => isStr(v, 40)).slice(0, 8) : [];
+    MKA = (Array.isArray(d.exercises) ? d.exercises : []).slice(0, 2000).filter(e => Array.isArray(e) && typeof e[0] === 'string' && /^[a-z0-9-]{1,80}$/.test(e[0]) && isStr(e[1], 80))
+      .map(e => ({ slug: e[0], name: e[1], prim: L(e[2]), equip: L(e[3]), comp: e[4] === 1 })); } catch { MKA = null; return []; }
+  return MKA;
+}
+function altsFor(name) {
+  const c = mkOf(name); if (!c || !MKA || !c.prim.length) return [];
+  const mine = new Set(c.prim), comp = c.mech === 'Compuesto';
+  return MKA.filter(e => e.slug !== c.slug && e.prim.some(m => mine.has(m)) && e.equip.some(q => LOAD.has(q)))
+    .map(e => ({ e, k: (e.prim.length === mine.size && e.prim.every(m => mine.has(m)) ? 2 : 0) + (e.comp === comp ? 1 : 0) }))
+    .sort((a, b) => b.k - a.k || a.e.name.localeCompare(b.e.name, 'es')).slice(0, 8).map(x => x.e);
+}
+
+/* ================= copia en la nube, cifrada de extremo a extremo =================
+   Con tu contraseña y un código de recuperación aleatorio, PBKDF2-SHA256 (600.000 iteraciones) saca 512 bits:
+   los primeros 256 son la clave AES-256-GCM, que no sale de este dispositivo; los otros 256 son un permiso de escritura
+   del que el servidor solo guarda el hash. El servidor recibe texto cifrado y nunca ve la contraseña ni la clave. */
+const CLOUD = () => (mem.meta.get('cloud') || {}).data || null;
+const CODE_RE = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){4}$/;
+const b64url = u8 => b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const hexOf = buf => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
+function newCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(20)); let o = ''; r.forEach((v, k) => { o += A[v & 31]; if (k % 4 === 3 && k < 19) o += '-'; }); return o; }
+async function cloudKeys(code, pass) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('entreno-nube/v1|' + code), iterations: KDF_ITER, hash: 'SHA-256' }, base, 512));
+  const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const vault = hexOf(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('vault|' + code)));
+  return { key, wt: b64url(bits.slice(32)), vault };
+}
+const gzip = async (u8, inflate) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(inflate ? new DecompressionStream('gzip') : new CompressionStream('gzip'))).arrayBuffer());
+async function sealCloud(C, obj) {
+  let plain = new TextEncoder().encode(JSON.stringify(obj)), flag = 0;
+  if (typeof CompressionStream === 'function') { plain = await gzip(plain); flag = 1; }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('entreno-nube/v1|' + C.vault) }, C.key, plain));
+  const out = new Uint8Array(14 + ct.length); out[0] = 1; out[1] = flag; out.set(iv, 2); out.set(ct, 14); return b64url(out);
+}
+async function openCloud(K, data) {
+  const u = b64ToU8(data); if (u[0] !== 1 || u.length < 30) throw new Error('Copia de la nube no reconocida.');
+  let plain; try { plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(2, 14), additionalData: new TextEncoder().encode('entreno-nube/v1|' + K.vault) }, K.key, u.slice(14))); }
+  catch { throw new Error('Código o contraseña incorrectos.'); }
+  if (u[1] === 1) { if (typeof DecompressionStream !== 'function') throw new Error('Actualiza iOS para abrir esta copia.'); plain = await gzip(plain, true); }
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+let cloudBusy = false;
+async function cloudPut(force) {
+  const C = CLOUD(); if (!C || cloudBusy || (!force && !navigator.onLine)) return false;
+  const obj = { ...backup(), exported: undefined }, hash = hexOf(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(obj))));
+  if (!force && (hash === C.hash || (C.at && Date.now() - Date.parse(C.at) < 10 * 60e3 && !(session(today()) || {}).fin))) return false;
+  cloudBusy = true;
+  try { const data = await sealCloud(C, obj); if (data.length > 8e6) return 'Tus datos superan el tamaño de la copia en la nube.';
+    const r = await api({ op: 'vput', vault: C.vault, wt: C.wt, data });
+    await put('meta', { id: 'cloud', data: { ...C, hash, at: r.at || new Date().toISOString(), err: null } }); await put('meta', { id: 'backup', data: { at: today() } }); return true; }
+  catch (e) { await put('meta', { id: 'cloud', data: { ...C, err: new Date().toISOString() } }); return navigator.onLine ? 'El servidor no ha aceptado la copia.' : 'Sin conexión: se copiará al volver.'; }
+  finally { cloudBusy = false; }
+}
+async function cloudDel() { const C = CLOUD(); if (!C) return; await api({ op: 'vdel', vault: C.vault, wt: C.wt }); await del('meta', 'cloud'); }
+function cloudCard() {
+  const C = CLOUD();
+  if (!C) return `<section class="card"><button class="row" data-a="cloudon"><div class="g"><b>Copia automática en la nube</b><small>Cifrada en este iPhone con tu contraseña. Si lo pierdes, recuperas todo en otro.</small></div></button></section>`;
+  const when = C.at ? (dayDiff(C.at.slice(0, 10), today()) === 0 ? 'hoy a las ' + new Date(C.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : esc(fdate(ymd(new Date(C.at)), { day: 'numeric', month: 'short' }))) : 'pendiente';
+  return `<section class="card"><div class="row"><div class="g"><b>Copia automática en la nube</b><small>Última copia: ${when}${C.err && (!C.at || C.err > C.at) ? '. La última vez no se pudo, se reintenta sola.' : '. Se hace al terminar la sesión y al salir de la app.'}</small></div><span class="v ok">Activa</span></div>
+  <button class="list-btn" data-a="cloudnow">Copiar ahora</button><button class="list-btn" data-a="cloudcode">Ver código de recuperación</button><button class="list-btn" style="color:var(--hurt)" data-a="cloudoff">Desactivar y borrar la copia de la nube</button></section>`;
+}
+function cloudSheet(msg) {
+  const st = S.sheet, err = msg ? `<p class="hurt" style="margin:8px 0 0;font-size:.88rem">${esc(msg)}</p>` : '';
+  if (st.mode === 'code') { const C = CLOUD();
+    return openSheet(`<p class="big" style="margin-bottom:4px">Código de recuperación</p><p class="sub" style="margin-bottom:12px">Para recuperar tus datos en otro iPhone necesitas este código y tu contraseña. Guárdalos juntos en tu gestor de contraseñas.</p>
+    <p class="code n">${esc(C.code)}</p><div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" data-a="cloudcopy">Copiar código</button><button class="btn" data-a="sclose">Listo</button></div>`); }
+  const on = st.mode === 'on';
+  openSheet(`<p class="big" style="margin-bottom:4px">${on ? 'Copia automática en la nube' : 'Recuperar de la nube'}</p>
+  <p class="sub" style="margin-bottom:12px">${on ? 'Tus datos se cifran en este iPhone con tu contraseña antes de subir. El servidor solo guarda texto cifrado: ni él ni nadie puede leerlo. Si pierdes la contraseña y el código, la copia no se puede abrir.' : 'Escribe tu código de recuperación y la contraseña de tu copia.'}</p>
+  <form id="cloudform" autocomplete="on"><label class="fld"><span>Código de recuperación</span><input class="pw n" id="ccode" name="username" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="24" required ${on ? `readonly value="${esc(st.code)}"` : `placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" value="${esc(st.code || '')}"`}></label>
+  <input class="pw" id="cpw1" type="password" autocomplete="${on ? 'new-password' : 'current-password'}" maxlength="256" required placeholder="Contraseña" aria-label="Contraseña">
+  ${on ? '<input class="pw" id="cpw2" type="password" autocomplete="new-password" maxlength="256" required placeholder="Repite la contraseña" aria-label="Repite la contraseña">' : ''}${err}
+  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn main" style="flex:1" type="submit" id="csub">${on ? 'Activar y subir la primera copia' : 'Recuperar'}</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`);
+}
+async function cloudSubmit() {
+  const st = S.sheet, code = $('#ccode').value.trim().toUpperCase().replace(/\s+/g, ''), p1 = $('#cpw1').value, p2 = $('#cpw2') ? $('#cpw2').value : p1;
+  if (st.mode === 'get') st.code = code.slice(0, 24);
+  if (!CODE_RE.test(code)) return cloudSheet('El código tiene 5 grupos de 4 letras y números.');
+  if (st.mode === 'on' && p1.length < 12) return cloudSheet('Usa al menos 12 caracteres.');
+  if (p1 !== p2) return cloudSheet('Las contraseñas no coinciden.');
+  const btn = $('#csub'); btn.disabled = true; btn.textContent = st.mode === 'on' ? 'Cifrando…' : 'Descargando…';
+  try {
+    const K = await cloudKeys(code, p1);
+    if (st.mode === 'get') {
+      let d; try { d = await api({ op: 'vget', vault: K.vault }); } catch (e) { return cloudSheet(e.message === 'no existe' ? 'No hay ninguna copia con ese código.' : e.message === 'demasiados intentos' ? 'Demasiados intentos. Prueba dentro de una hora.' : 'Sin conexión con el servidor.'); }
+      const obj = await openCloud(K, d.data);
+      await put('meta', { id: 'cloud', data: { code, key: K.key, wt: K.wt, vault: K.vault, at: d.updated_at } });
+      return importText(JSON.stringify(obj));
+    }
+    const C = { code, key: K.key, wt: K.wt, vault: K.vault }; await put('meta', { id: 'cloud', data: C });
+    const r = await cloudPut(true);
+    if (r !== true) { await del('meta', 'cloud'); return cloudSheet(r || 'No se pudo subir la copia.'); }
+    S.sheet = { kind: 'cloud', mode: 'code' }; cloudSheet(); render();
+  } catch (e) { cloudSheet(e.message || 'No se pudo.'); }
+}
+setInterval(() => { const e = $('#dur'); if (e && e.dataset.t0 && !document.hidden) e.textContent = fmtMins(Math.max(0, Math.round((Date.now() - +e.dataset.t0) / 60000))); }, 15000);
 
 /* ================= arranque ================= */
 (async () => {
