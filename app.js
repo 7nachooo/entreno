@@ -105,6 +105,7 @@ function cleanProfile(p) {
     mobilityDays: (Array.isArray(p.mobilityDays) ? p.mobilityDays : []).filter(v => isNum(v, 0, 6) && Number.isInteger(v)),
     howto: cleanHowto(p.howto), mk: cleanMk(p.mk),
     goalKg: opt(p.goalKg, v => isNum(v, 30, 300), null), goalFat: opt(p.goalFat, v => isNum(v, 3, 60), null), cycle: p.cycle !== false,
+    habits: strList(p.habits, 6).map(x => x.trim().slice(0, 30)).filter(Boolean),
     weeklyGoal: opt(p.weeklyGoal, v => isNum(v, 1, 7) && Number.isInteger(v), Object.keys(byWeekday).length || 3),
     mobility: (Array.isArray(p.mobility) ? p.mobility : []).slice(0, 8).filter(b => b && isStr(b.name, 60)).map(b => ({ name: b.name, mins: opt(b.mins, v => isNum(v, 1, 60), 5), detail: opt(b.detail, v => isStr(v, 200), ''), items: strList(b.items, 12) })) };
 }
@@ -352,7 +353,7 @@ function vHoy() {
   const date = S.date, P = plan(date), s = session(date), isToday = date === today();
   const day = fdate(date, { weekday: 'long', day: 'numeric', month: 'long' });
   const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(day[0].toUpperCase() + day.slice(1))}${isToday ? '' : ' (no es hoy)'}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
-  if (!P) return head + dayTiles(date) + (isToday ? dash(date, false) + backupNag() : '') + vRest(date);
+  if (!P) return head + dayTiles(date) + (isToday ? readyCard(date) + habitsCard(date) + dash(date, false) + backupNag() : '') + vRest(date);
   const needsCheck = ZN().length && ZN().some(z => !painToday(date, z)) && !(s && s.checked);
   const hurtNow = ZN().filter(z => (painToday(date, z) || {}).v > 0).map(z => cap(z) + ' ' + painToday(date, z).v);
   const painLine = ZN().length && !needsCheck ? `<button class="list-btn painl" data-a="painsheet">${hurtNow.length ? 'Molestias: ' + esc(hurtNow.join(', ')) + '. Cambiar' : 'Sin molestias hoy. Anotar molestia'}</button>` : '';
@@ -381,7 +382,7 @@ function vHoy() {
   <p class="lbl" style="margin-top:14px">Sueño, de 1 a 5</p><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s && s.sueno === v ? ' on' : ''}" data-a="sens" data-k="sueno" data-v="${v}" aria-pressed="${!!(s && s.sueno === v)}">${v}</button>`).join('')}</div></section>
   <section class="card"><p class="lbl">Notas</p><textarea id="nota" data-f="nota" aria-label="Notas de la sesión" placeholder="Qué has cambiado, cómo te has sentido">${esc(s ? s.nota : '')}</textarea></section>`;
   const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px">Terminar sesión</button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
-  return head + (!done ? dayTiles(date) : '') + (isToday && !started ? `<button class="cta" data-a="sstart">${PLAY}Empezar entrenamiento</button>` : '') + (isToday && !done ? dash(date, true) + backupNag() + coachCard() : '') + allDone + check + (fin || !started ? '' : prog) + painLine + cards + tail + finBtn;
+  return head + (!done ? dayTiles(date) : '') + (isToday && !started ? readyCard(date) + `<button class="cta" data-a="sstart">${PLAY}Empezar entrenamiento</button>` + habitsCard(date) : '') + (isToday && !done ? dash(date, true) + backupNag() + coachCard() : '') + allDone + check + (fin || !started ? '' : prog) + painLine + cards + tail + finBtn;
 }
 function vRest(date) {
   const dow = dt(date).getDay(), mob = (R.mobilityDays || []).includes(dow);
@@ -609,7 +610,7 @@ function vSemana() {
   const hist = past.map(d => { const M = summary(d), c = codeFor(d);
     return `<button class="row" data-a="goday" data-d="${d}"><div class="g"><b>${esc(c && R.sessions[c] ? R.sessions[c].name : 'Entreno')}</b><small class="n">${esc(cap(fdate(d)))}, ${M.sets} series${M.recs.length ? `, <span class="recc">${M.recs.length} ${M.recs.length === 1 ? 'récord' : 'récords'}</span>` : ''}</small></div><span class="v n">${nf(M.vol, 0)}<small> kg</small></span></button>`; }).join('');
   return `<div class="hd"><div><h1>Semana</h1><p class="sub">${R.cycle === false ? 'Tu rutina, día a día.' : esc(cap(WEEK[w])) + '.'}</p></div></div>
-  ${dayTiles(today())}${dash(today(), false)}${coachCard()}
+  ${dayTiles(today())}${dash(today(), false)}${loadTrend()}${coachCard()}
   ${R.cycle === false ? '' : `<section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>`}
   <section class="card">${rows}</section>
   <section class="card"><p class="lbl">Series efectivas por músculo esta semana, hechas frente a planificadas</p><div class="bars">${bars}</div>${vadv}</section>
@@ -789,6 +790,7 @@ function vCuerpo() {
     return `<h2 class="sec">Medidas</h2><section class="card">${rows || '<p class="empty">Cintura, pecho, brazo y muslo. Con una vez al mes basta para ver la tendencia.</p>'}<button class="list-btn" data-a="measure">Anotar medidas de hoy</button></section>`; })()}
   <h2 class="sec">Molestias</h2><section class="card">${pains.join('') || '<p class="empty">Añade las zonas que suelen darte guerra y elige qué hacer con cada ejercicio cuando molesten.</p>'}<button class="list-btn" data-a="zadd">Añadir zona</button>${pains.length ? '<button class="list-btn" data-a="painsheet">Anotar molestias de hoy</button>' : ''}</section>
   <h2 class="sec">Ajustes</h2>
+  <section class="card"><button class="row" data-a="habedit"><div class="g"><b>Hábitos diarios</b><small>${(R.habits || []).length ? esc(R.habits.join(', ')) : 'Creatina, agua, proteína… Los marcas cada día en Hoy.'}</small></div></button></section>
   <section class="card"><button class="row" data-a="routine"><div class="g"><b>Rutina</b><small>${Object.keys(R.sessions).length} sesiones. Cambia ejercicios, series, días y superseries.</small></div></button></section>
   ${avisosCard()}
   <section class="card"><p class="lbl">Pantalla encendida mientras entrenas</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))">${(() => { let on = true; try { on = localStorage.getItem('awake') !== '0'; } catch {} return [['1', 'Sí'], ['0', 'No']].map(([v, l]) => `<button class="btn${(on ? '1' : '0') === v ? ' on' : ''}" data-a="awake" data-v="${v}">${l}</button>`).join(''); })()}</div></section>
@@ -844,8 +846,9 @@ function weekInfo(date = today()) {
   const trained = new Set(idx().byDate.keys()), mon = monday(date), goal = R.weeklyGoal || 5;
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)), count = days.filter(d => trained.has(d)).length;
   let streak = count >= goal ? 1 : 0, w = addDays(mon, -7);
-  for (let k = 0; k < 260; k++, w = addDays(w, -7)) { const c = Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter(d => trained.has(d)).length; if (c >= goal) streak++; else break; }
-  return { days, count, goal, streak, trained };
+  const paused = new Set(((mem.meta.get('status') || {}).data || {}).weeks || []);
+  for (let k = 0; k < 260; k++, w = addDays(w, -7)) { if (paused.has(w)) continue; const c = Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter(d => trained.has(d)).length; if (c >= goal) streak++; else break; }
+  return { days, count, goal, streak, trained, paused: paused.has(mon) };
 }
 // Nivel: 10 XP por serie efectiva, 50 por sesión, 25 por récord y 100 por semana cumplida. Se calcula siempre desde tu historial.
 function xpStats() {
@@ -1090,6 +1093,12 @@ document.addEventListener('click', async e => {
     case 'setcode': { const s = ensureSession(S.date, null); s.code = b.dataset.c || null; s.alt = {}; S.open = S.focus = null; await put('sessions', s); closeSheet(); break; }
     case 'setdate': S.date = b.dataset.d; S.open = S.focus = null; closeSheet(); break;
     case 'cinta': { const s = ensureSession(S.date, codeFor(S.date)); s.cinta = +b.dataset.v; s.cintaSet = true; await put('sessions', s); render(); break; }
+    case 'status': { const st = (mem.meta.get('status') || {}).data || {}, wk = new Set(st.weeks || []), m = monday(today()), v = b.dataset.v;
+      if (v === 'normal') wk.delete(m); else wk.add(m);
+      await put('meta', { id: 'status', data: { v, since: today(), weeks: [...wk].sort().slice(-60) } }); toast(v === 'normal' ? 'De vuelta: la racha sigue contando.' : 'Semana en pausa: tu racha no se rompe.'); render(); break; }
+    case 'habit': { const H = (mem.meta.get('hab') || {}).data || {}, d = today(), on = new Set(H[d] || []), n = b.dataset.n; on.has(n) ? on.delete(n) : on.add(n);
+      const keep = Object.fromEntries(Object.entries({ ...H, [d]: [...on] }).filter(([k]) => k >= addDays(d, -400))); await put('meta', { id: 'hab', data: keep }); render(); break; }
+    case 'habedit': S.sheet = { kind: 'habits' }; habitSheet(); break;
     case 'sens': { const s = ensureSession(S.date, codeFor(S.date)); s[b.dataset.k] = s[b.dataset.k] === +b.dataset.v ? null : +b.dataset.v; await put('sessions', s); render(); break; }
     case 'rest-m': if (S.rest) { S.rest.end -= 15000; renderDock(); pushRest(); rememberRest(-15); } break;
     case 'rest-p': if (S.rest) { S.rest.end = Math.max(S.rest.end, Date.now()) + 15000; S.rest.total = Math.max(S.rest.total, S.rest.end - Date.now()); pushRest(); S.rest.beeped = false; renderDock(); rememberRest(15); } break;
@@ -1218,6 +1227,7 @@ document.addEventListener('submit', async e => {
     if (S.edit.i == null) L.push(ex); else L[S.edit.i] = ex; dismissSheet();
     try { await saveProfile(S.edit.i == null ? 'Ejercicio añadido.' : 'Guardado.'); } catch (err) { toast(err.message || 'No se pudo guardar.'); } return; }
   if (e.target.id === 'swapform') { e.preventDefault(); const n = $('#swapname').value.trim().slice(0, 60); if (!n) return; const i = e.target.dataset.i, s = ensureSession(S.date, codeFor(S.date)); s.swap = { ...(s.swap || {}), [i]: n }; await put('sessions', s); S.open = +i; closeSheet(); return; }
+  if (e.target.id === 'habform') { e.preventDefault(); R.habits = [...new FormData(e.target).getAll('h')].map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 6); dismissSheet(); await saveProfile('Hábitos guardados.'); return; }
   if (e.target.id === 'goalform') { e.preventDefault(); const f = new FormData(e.target), num = (k, lo, hi) => { const v = parseFloat(String(f.get(k) || '').replace(',', '.')); return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 10) / 10 : null; };
     R.goalKg = num('goalKg', 30, 300); R.goalFat = num('goalFat', 3, 60); dismissSheet(); await saveProfile('Objetivos guardados.'); return; }
   if (e.target.id === 'measform') { e.preventDefault(); const f = new FormData(e.target), prev = mem.body.get(today()) || { id: today(), date: today(), kg: null };
@@ -1422,10 +1432,63 @@ function dash(date, withMsg) {
   const msg = !left ? (W.streak > 1 ? `Semana cumplida: llevas ${W.streak} seguidas.` : 'Semana cumplida.') : W.streak && date === t ? `${left === 1 ? 'Un entreno más' : left + ' entrenos más'} y la racha sube a ${W.streak + 1} semanas.` : '';
   return `<h2 class="sec">${mon === monday(t) ? 'Esta semana' : 'Semana del ' + esc(fdate(mon, { day: 'numeric', month: 'short' }))}</h2><div class="g2">
   <button class="card gc" data-a="gotab" data-t="semana"><span class="gh"><b>Carga</b>${ARROW}</span><span class="gs">${lw}</span>${gauge(load, pct + '<small>%</small>', 'ramp')}<span class="gf n">${doneN} de ${planned} series</span></button>
-  <button class="card gc" data-a="gotab" data-t="semana"><span class="gh"><b>Entrenos</b>${ARROW}</span><span class="gs">${left ? 'Faltan ' + left : 'Objetivo cumplido'}</span>${gauge(W.count / W.goal, W.count + '<small>/' + W.goal + '</small>', 'var(--gauge)')}<span class="gf n">${W.streak ? W.streak + (W.streak === 1 ? ' semana' : ' semanas') + ' de racha' : 'Sin racha aún'}</span></button>
+  <button class="card gc" data-a="gotab" data-t="semana"><span class="gh"><b>Entrenos</b>${ARROW}</span><span class="gs">${W.paused && left ? 'Semana en pausa' : left ? 'Faltan ' + left : 'Objetivo cumplido'}</span>${gauge(W.count / W.goal, W.count + '<small>/' + W.goal + '</small>', 'var(--gauge)')}<span class="gf n">${W.streak ? W.streak + (W.streak === 1 ? ' semana' : ' semanas') + ' de racha' : 'Sin racha aún'}</span></button>
   </div>${withMsg && msg ? `<p class="dmsg">${msg}</p>` : ''}
   <div class="g2"><button class="card sc" data-a="gotab" data-t="progreso"><span class="gh"><b>Nivel</b>${ARROW}</span><b class="big n">${lv.L}</b><span class="bar"><i style="width:${lp}%"></i></span><span class="gf n">${nf(lv.to - X.xp, 0)} XP para el ${lv.L + 1}</span></button>
   <button class="card sc" data-a="gotab" data-t="semana"><span class="gh"><b>Tiempo</b>${ARROW}</span><b class="big n">${timed ? mins + '<small> min</small>' : '–'}</b><span class="gf">${ago == null ? 'Aún sin entrenos' : ago === 0 ? 'Último: hoy' : ago === 1 ? 'Último: ayer' : 'Último: hace ' + ago + ' días'}</span></button></div>`;
+}
+
+/* ================= preparación, estado y hábitos ================= */
+const STATUS = [['normal', 'Normal'], ['viaje', 'De viaje'], ['enfermo', 'Enfermo'], ['lesion', 'Lesión']];
+function readiness(date) {
+  const s = session(date) || {}, st = ((mem.meta.get('status') || {}).data || {}).v || 'normal', why = [];
+  let r = 100;
+  const pen = { 5: 0, 4: 5, 3: 15, 2: 30, 1: 45 };
+  if (s.sueno) { r -= pen[s.sueno]; if (s.sueno <= 2) why.push('has dormido mal'); }
+  if (s.energia) { r -= pen[s.energia]; if (s.energia <= 2) why.push('poca energía'); }
+  const pmax = Math.max(0, ...ZN().map(z => (painToday(date, z) || {}).v || 0)); if (pmax) { r -= pmax * 4; if (pmax >= 4) why.push('molestias de ' + pmax); }
+  const wk = d => { let n = 0; for (let k = 0; k < 7; k++) n += ((idx().byDate.get(addDays(d, -k)) || []).filter(isWork)).length; return n; };
+  const last7 = wk(addDays(date, -1)), avg = [1, 2, 3, 4].map(k => wk(addDays(date, -1 - 7 * k))).reduce((a, b) => a + b, 0) / 4;
+  if (avg > 10 && last7 > avg * 1.3) { r -= 15; why.push('semana más cargada de lo normal'); }
+  let streak = 0; for (let k = 1; k <= 7 && idx().byDate.has(addDays(date, -k)); k++) streak++; if (streak >= 3) { r -= 5 * (streak - 2); why.push(streak + ' días seguidos entrenando'); }
+  if (st === 'enfermo') { r = Math.min(r, 30); why.unshift('estás enfermo'); } if (st === 'lesion') { r = Math.min(r, 45); why.unshift('estás lesionado'); }
+  r = Math.max(5, Math.round(r));
+  const verdict = st === 'enfermo' ? 'Descansa y recupérate' : st === 'lesion' ? 'Entrena alrededor de la lesión' : r >= 75 ? 'Listo para apretar' : r >= 50 ? 'Entrena normal' : 'Ve con calma hoy';
+  const tip = st === 'enfermo' ? 'Hoy cuenta más dormir que entrenar. La racha está en pausa.' : st === 'lesion' ? 'Quita lo que moleste en Molestias y mantén el resto.' : r >= 75 ? 'Buen día para intentar subir peso.' : r >= 50 ? 'Sigue lo propuesto sin forzar las últimas series.' : 'Baja un escalón de peso o quita una serie por ejercicio.';
+  return { r, verdict, tip, why, st, asked: !!(s.sueno && s.energia) };
+}
+function readyCard(date) {
+  const X = readiness(date), s = session(date) || {};
+  const ask = (k, l) => `<div class="rq"><span>${l}</span><div class="seg c5">${[1, 2, 3, 4, 5].map(v => `<button class="btn${s[k] === v ? ' on' : ''}" data-a="sens" data-k="${k}" data-v="${v}" aria-pressed="${s[k] === v}" aria-label="${l} ${v} de 5">${v}</button>`).join('')}</div></div>`;
+  return `<section class="card rc"><div class="rtop">${gauge(X.r / 100, String(X.r), X.r >= 75 ? 'var(--done)' : X.r >= 50 ? 'var(--gauge)' : 'var(--rec)')}<div><span class="gs">Preparación</span><b class="rv">${esc(X.verdict)}</b><p>${esc(X.tip)}${X.why.length ? ' Influye: ' + esc(X.why.join(', ')) + '.' : ''}</p></div></div>
+  ${X.asked ? '' : ask('sueno', 'Sueño') + ask('energia', 'Energía')}
+  <div class="seg c4 rst" role="group" aria-label="Cómo estás esta semana">${STATUS.map(([k, l]) => `<button class="btn${X.st === k ? ' on' : ''}" data-a="status" data-v="${k}" aria-pressed="${X.st === k}">${l}</button>`).join('')}</div></section>`;
+}
+function habitsCard(date) {
+  const L = R.habits || []; if (!L.length) return '';
+  const on = new Set((((mem.meta.get('hab') || {}).data || {})[date]) || []), left = L.filter(h => !on.has(h)).length;
+  return `<section class="card hab"><div class="gh" style="padding:14px 0 6px"><b>Hábitos de hoy</b><span class="gs">${left ? left + ' por hacer' : 'Todos hechos'}</span></div>
+  ${L.map(h => `<button class="row" data-a="habit" data-n="${esc(h)}" aria-pressed="${on.has(h)}"><div class="g"><b>${esc(h)}</b></div><span class="hk${on.has(h) ? ' on' : ''}" aria-hidden="true"></span></button>`).join('')}</section>`;
+}
+function habitSheet() {
+  const L = [...(R.habits || []), '', '', '', '', '', ''].slice(0, 6);
+  openSheet(`<p class="big">Hábitos diarios</p><p class="sub" style="margin:2px 0 10px">Hasta 6. Aparecen en Hoy para marcarlos cada día. Deja vacío para quitar.</p>
+  <form id="habform">${L.map((h, i) => `<input class="pw" name="h" maxlength="30" placeholder="${['Creatina', 'Agua, 2 litros', 'Proteína', 'Estirar 10 minutos', 'Dormir 8 horas', 'Pasos'][i]}" value="${esc(h)}" aria-label="Hábito ${i + 1}" style="margin-bottom:8px">`).join('')}
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="btn main" style="flex:1" type="submit">Guardar</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`);
+}
+// Carga de las últimas 8 semanas con la banda de lo normal para ti (±20 % de tu media)
+function loadTrend() {
+  const t = today(), m0 = monday(t), W = Array.from({ length: 8 }, (_, k) => addDays(m0, -7 * (7 - k)));
+  const v = W.map(m => { let n = 0; for (let k = 0; k < 7; k++) n += ((idx().byDate.get(addDays(m, k)) || []).filter(isWork)).length; return n; });
+  const past = v.slice(0, 7).filter(x => x > 0); if (past.length < 3) return '';
+  const avg = past.reduce((a, b) => a + b, 0) / past.length, lo = avg * .8, hi = avg * 1.2, max = Math.max(hi * 1.15, ...v), H = 96;
+  const y = x => H - x / max * H, bw = 100 / 8;
+  const bars = v.map((x, k) => { const c = x > hi ? 'var(--rec)' : x >= lo ? 'var(--gauge)' : 'var(--thumb)', h = Math.max(2, x / max * H);
+    return `<rect x="${(k * bw + bw * .22).toFixed(2)}" y="${(H - h).toFixed(1)}" width="${(bw * .56).toFixed(2)}" height="${h.toFixed(1)}" rx="3" fill="${c}"${k === 7 ? ' opacity=".55"' : ''}><title>${esc(fdate(W[k], { day: 'numeric', month: 'short' }))}: ${x} series</title></rect>`; }).join('');
+  const cur = v[7], word = cur > hi ? 'por encima de lo normal' : cur >= lo ? 'en tu rango normal' : 'por debajo de lo normal';
+  return `<h2 class="sec">Carga, 8 semanas</h2><section class="card pad"><p class="sub" style="margin:0 0 10px">Series efectivas por semana. La franja es lo normal para ti: entre ${Math.round(lo)} y ${Math.round(hi)}. Esta semana vas ${word}${t !== addDays(m0, 6) ? ', y aún no ha terminado' : ''}.</p>
+  <svg class="lt" viewBox="0 0 100 ${H}" preserveAspectRatio="none" width="100%" height="${H}" role="img" aria-label="Series por semana: ${v.join(', ')}"><rect x="0" y="${y(hi).toFixed(1)}" width="100" height="${(y(lo) - y(hi)).toFixed(1)}" fill="var(--fill)"/>${bars}</svg>
+  <div class="ltx n"><span>${esc(fdate(W[0], { day: 'numeric', month: 'short' }))}</span><span>Esta semana</span></div></section>`;
 }
 
 /* ================= arranque ================= */
