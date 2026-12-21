@@ -385,7 +385,7 @@ function vHoy() {
   const pre = isToday && !started, live = P.items.filter(x => !x.skip);
   const estMin = Math.round(live.reduce((a, x) => a + x.n * ((x.ex.rest || 90) + 40), 0) / 60 / 5) * 5 + 5;
   const intro = pre ? readyCard(date, needsCheck) + `<button class="cta" data-a="sstart">${PLAY}Empezar entrenamiento</button><p class="ctas n">${live.length} ejercicios, ${planned} series, unos ${estMin} min</p>` + habitsCard(date) + weekMini(date) + coachCard() + backupNag() : '';
-  return head + (!done ? dayTiles(date) : '') + intro + allDone + (pre ? '' : check) + (fin || !started ? '' : prog) + (pre ? '' : painLine) + (pre ? '<h2 class="sec">Ejercicios</h2>' : '') + cards + tail + finBtn;
+  return head + (!done ? dayTiles(date) : '') + intro + allDone + (pre ? '' : check) + (fin || !started ? '' : prog) + (pre || fin ? '' : painLine) + (pre ? '<h2 class="sec">Ejercicios</h2>' : '') + cards + tail + finBtn;
 }
 function vRest(date) {
   const dow = dt(date).getDay(), mob = (R.mobilityDays || []).includes(dow);
@@ -404,21 +404,32 @@ function vRest(date) {
   <button class="btn wide" data-a="pick">Entrenar hoy igualmente</button>`;
 }
 function weekVol(from, to) { let v = 0; for (let d = from; d <= to; d = addDays(d, 1)) for (const x of idx().byDate.get(d) || []) if (isWork(x)) v += (+x.kg || 0) * (+x.reps || 0); return v; }
+function nextRow(x) {
+  const { ex, name, done } = x; if (!ex.inc || ex.unit === 's' || !done.length || freeSlot(x) >= 0) return null;
+  const top = Math.max(...done.map(d => +d.kg || 0)); if (!top) return null;
+  const auto = nextAuto(x), cur = ((session(S.date) || {}).next || {})[name] || auto, inc = ex.inc, kg = { down: Math.max(0, top - inc), keep: top, up: top + inc };
+  const b = (v, sym, l) => `<button class="btn${cur === v ? ' on' : ''}" data-a="nextp" data-n="${esc(name)}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${l} ${nf(kg[v], 2)} kilos${v === auto ? ', sugerido' : ''}">${sym}</button>`;
+  return { cur, auto, html: `<div class="np"><div class="g"><b>${esc(name)}</b><small class="n">${nf(kg[cur], 2)} kg${cur === auto ? ', sugerido' : ''}</small></div><div class="seg c3">${b('down', '−', 'Bajar a')}${b('keep', '=', 'Mantener')}${b('up', '+', 'Subir a')}</div></div>` };
+}
 function sumCard(M, P) {
   const mon = monday(S.date), wk = weekVol(mon, S.date), lw = weekVol(addDays(mon, -7), addDays(S.date, -7)), wd = lw ? Math.round((wk - lw) / lw * 100) : null;
-  const X = xpStats(), got = X.byDay.get(S.date) || 0, before = X.xp - [...X.byDay].filter(([d]) => d >= S.date).reduce((a, [, g]) => a + g, 0) + 0;
+  const X = xpStats(), got = X.byDay.get(S.date) || 0, before = X.xp - [...X.byDay].filter(([d]) => d >= S.date).reduce((a, [, g]) => a + g, 0);
   const up = levelOf(before).L < levelOf(before + got).L ? levelOf(before + got).L : 0;
-  const picks = P ? P.items.filter(x => !x.skip).map(x => nextPick(x, true)).filter(Boolean).join('') : '';
-  const dv = M.prevVol != null ? M.vol - M.prevVol : null;
-  return `<section class="card pad sum"><p class="big">Sesión completada</p>
-  <div class="sumg"><div><span>Duración</span><b class="n">${M.mins != null ? fmtMins(M.mins) : '–'}</b></div><div><span>Volumen</span><b class="n">${nf(M.vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${M.sets}</b></div></div>
-  ${dv != null && Math.abs(dv) >= 1 ? `<p class="cmp n"><span class="${dv > 0 ? 'ok' : 'mut'}">${dv > 0 ? '+' : '−'}${nf(Math.abs(dv), 0)} kg de volumen</span> frente a la anterior, el ${esc(fdate(M.prevDate, { day: 'numeric', month: 'short' }))}.</p>` : ''}
-  ${got ? `<p class="cmp n"><span class="ok">+${nf(got, 0)} XP</span>${up ? `. Subes al nivel ${up}.` : ` hoy, nivel ${levelOf(X.xp).L}.`}</p>` : ''}
-  ${M.kcal ? `<p class="cmp n">Gasto estimado: <span>${M.kcal} kcal</span>, con tu peso y la intensidad de cada ejercicio.</p>` : ''}
-  ${wd != null ? `<p class="cmp n">Esta semana llevas <span class="${wd >= 0 ? 'ok' : 'mut'}">${nf(wk, 0)} kg</span>, ${wd >= 0 ? wd + ' % más' : -wd + ' % menos'} que la semana pasada a estas alturas.</p>` : ''}
-  ${picks ? `<p class="lbl" style="margin-top:14px">Para la próxima vez</p><p class="sub" style="margin:0 0 4px">Decide ahora, con la sesión fresca. Se aplica la próxima vez que toque cada ejercicio.</p>${picks}` : ''}
-  <button class="list-btn" style="padding-bottom:0" data-a="sharesum">Compartir resumen</button>
-  ${M.recs.length ? `<p class="lbl" style="margin-top:14px">${M.recs.length === 1 ? 'Récord de hoy' : M.recs.length + ' récords hoy'}</p>${M.recs.map(r => `<div class="row"><div class="g"><b>${esc(r.name)}</b></div><span class="v n recc">${esc(fmtSet(r.set, false))}</span></div>`).join('')}` : ''}</section>`;
+  const rows = P ? P.items.filter(x => !x.skip).map(nextRow).filter(Boolean) : [];
+  const nUp = rows.filter(r => r.cur === 'up').length, nDown = rows.filter(r => r.cur === 'down').length, nKeep = rows.length - nUp - nDown;
+  const plan = [nUp && `subes ${nUp}`, nKeep && `mantienes ${nKeep}`, nDown && `bajas ${nDown}`].filter(Boolean);
+  const dv = M.prevVol != null ? M.vol - M.prevVol : null, mins = M.mins != null && M.mins >= 5 ? M.mins : null;
+  const cell = (l, v) => `<div><span>${l}</span><b class="n">${v}</b></div>`;
+  const chip = (good, txt) => `<span class="chip${good ? ' ok' : ''}">${good ? '↑' : '↓'} ${txt}</span>`;
+  const chips = [dv != null && Math.abs(dv) >= 1 ? chip(dv > 0, `${nf(Math.abs(dv), 0)} kg frente al ${esc(fdate(M.prevDate, { day: 'numeric', month: 'short' }))}`) : '',
+    wd != null && wd !== 0 ? chip(wd > 0, `${Math.abs(wd)} % en la semana`) : ''].filter(Boolean).join('');
+  const open = S.nextOpen;
+  return `<section class="card sumc"><div class="sumh"><span class="ck" aria-hidden="true"></span><div><b>Sesión completada</b><small>${M.recs.length ? (M.recs.length === 1 ? '1 récord' : M.recs.length + ' récords') + ' hoy' : up ? 'Subes al nivel ' + up : 'Buen trabajo'}</small></div></div>
+  <div class="sumg4${mins || M.kcal ? '' : ' c3'}">${cell('Volumen', nf(M.vol, 0) + '<small> kg</small>')}${cell('Series', M.sets)}${mins ? cell('Duración', fmtMins(mins)) : M.kcal ? cell('Gasto', M.kcal + '<small> kcal</small>') : ''}${cell('XP', got ? '+' + nf(got, 0) : '–')}</div>
+  ${chips ? `<div class="chips">${chips}</div>` : ''}
+  ${M.recs.length ? `<div class="recs">${M.recs.map(r => `<div class="row"><div class="g"><b>${esc(r.name)}</b><small>Nuevo récord</small></div><span class="v n recc">${esc(fmtSet(r.set, false))}</span></div>`).join('')}</div>` : ''}
+  ${rows.length ? `<button class="row nph" data-a="nextopen" aria-expanded="${!!open}"><div class="g"><b>La próxima vez</b><small>${esc(cap(plan.join(', ')))}</small></div><span class="v">${open ? 'Cerrar' : 'Revisar'}</span></button>${open ? `<div class="nplist">${rows.map(r => r.html).join('')}</div>` : ''}` : ''}
+  <button class="btn wide sharebtn" data-a="sharesum">Compartir resumen</button></section>`;
 }
 function compactCard(x) {
   const isS = x.ex.unit === 's', fin = freeSlot(x) < 0 && x.done.length;
@@ -1158,6 +1169,7 @@ document.addEventListener('click', async e => {
       try { await navigator.clipboard.writeText(txt); toast('Resumen copiado.'); } catch { toast('No se pudo compartir.'); } break; }
     case 'awake': try { localStorage.setItem('awake', b.dataset.v); } catch {} keepAwake(); render(); break;
     case 'how': S.sheet = { kind: 'how' }; howSheet(b.dataset.n); break;
+    case 'nextopen': S.nextOpen = !S.nextOpen; render(); break;
     case 'nextp': { const s = ensureSession(S.date, codeFor(S.date)); s.next = { ...(s.next || {}), [b.dataset.n]: b.dataset.v }; await put('sessions', s); render(); break; }
     case 'gocur': { const c = $('.ex.cur'); if (c) c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
     case 'spause': { const s = ensureSession(S.date, codeFor(S.date));
