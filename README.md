@@ -19,6 +19,11 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Notas por ejercicio** y la nota de la última vez a la vista.
 - **Cambiar un ejercicio** por otro solo para hoy si la máquina está ocupada, con alternativas del mismo músculo y otro material sacadas de los 697 ejercicios de MoveKit.
 - **Entrenador automático:** si dos sesiones seguidas no llegas al rango con el mismo peso, propone bajar un escalón; si tres o más ejercicios llevan tres sesiones sin mejorar, sugiere una semana de descarga (la mitad de las series y un 10 % menos de peso); y en Semana avisa de los músculos con menos de 10 o más de 22 series semanales.
+- **Serie a serie o agrupadas:** en modo agrupado cambias series, peso y repeticiones de todas las que faltan con un toque, y al volver a serie a serie ya están aplicadas.
+- **La próxima vez:** al terminar un ejercicio y en el resumen eliges bajar, mantener o subir, con la sugerencia marcada; la próxima sesión parte de ahí.
+- **Lo activo arriba:** el ejercicio en curso sube al principio, el recién terminado se queda debajo para decidir la próxima vez y los hechos bajan al final. Si lo pierdes de vista, aparece «Volver a…». En ejercicios de 4 o más series, el nombre y la serie en curso flotan arriba.
+- **Descanso que se recuerda:** si cambias el descanso con −15 o +15, ese ejercicio lo usa a partir de entonces.
+- **Récord con celebración:** partículas al batir un récord (nada si el sistema pide reducir el movimiento). El resumen compara además tu semana con la anterior a estas alturas.
 - **Récords por repeticiones:** lo más pesado que has movido con al menos 1, 3, 5, 8, 10 y 12 repeticiones.
 - **Cronómetro de sesión:** «Empezar sesión» marca el inicio (o la primera serie, si no lo tocas) y «Terminar sesión» el final, para una duración y un gasto exactos.
 - **Copia automática en la nube, cifrada de extremo a extremo:** se cifra en tu iPhone con tu contraseña y un código de recuperación, y se sube al terminar la sesión y al salir de la app.

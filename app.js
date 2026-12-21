@@ -368,9 +368,10 @@ function vHoy() {
   const prog = `<section class="card live"><div><span>Duración</span><b class="n" id="dur"${running ? ` data-t0="${t0}"` : ''}>${dur}</b></div><div><span>Volumen</span><b class="n">${nf(vol, 0)}<small> kg</small></b></div><div><span>Series</span><b class="n">${done}<small> de ${planned}</small></b></div>
   <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}" aria-label="Series hechas"><i style="width:${Math.min(100, planned ? done / planned * 100 : 0)}%"></i></div><p>${P.dl ? 'Semana de descarga: la mitad de las series, un 10 % menos de peso y RIR 3 o más.' : rirTxt(P.w)}</p>${startB}</section>`;
   const cur = current(P), show = S.open != null ? S.open : cur ? cur.i : null;
-  const rank = x => x.i === show ? 0 : x.i === S.justDone && !x.skip ? 1 : x.skip ? 4 : freeSlot(x) < 0 && x.done.length ? 3 : 2;
+  const jd = x => !!S.justDone && S.justDone.d === date && S.justDone.i === x.i;
+  const rank = x => x.i === show ? 0 : jd(x) && !x.skip ? 1 : x.skip ? 4 : freeSlot(x) < 0 && x.done.length ? 3 : 2;
   const cards = P.items.map((x, k) => ({ x, k })).sort((a, b) => rank(a.x) - rank(b.x) || a.k - b.k)
-    .map(({ x, k }) => x.skip ? exCard(P, x, k) : x.i === show || (x.i === S.justDone && rank(x) === 1) ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
+    .map(({ x, k }) => x.skip ? exCard(P, x, k) : x.i === show || (jd(x) && rank(x) === 1) ? exCard(P, x, k, x === cur) : compactCard(x)).join('');
   const fin = (s && s.fin) || (!cur && done > 0), SM = fin ? summary(date) : null;
   const allDone = SM ? sumCard(SM, P) : '';
   const c = s ? s.cinta : 0;
@@ -984,6 +985,7 @@ document.addEventListener('touchstart', () => {}, { passive: true }); // activa 
 
 /* ================= render y eventos ================= */
 function render() {
+  requestAnimationFrame(updatePill);
   $('#tabs').hidden = !R;
   if (!R) { $('#view').innerHTML = vStart(); updateBar(); return; }
   const v = S.tab === 'semana' ? vSemana : S.tab === 'progreso' ? vProgreso : S.tab === 'cuerpo' ? (S.edit ? vRutina : vCuerpo) : vHoy;
@@ -1008,7 +1010,7 @@ async function saveSet(st) {
   if (!obj.t) delete obj.t;
   await put('sets', obj);
   if (!st.id && st.t !== 'w') { S.open = null;
-    { const P1 = plan(S.date), it = P1 && P1.items.find(x => x.name === st.name); S.justDone = it && freeSlot(it) < 0 ? it.i : null; }
+    { const P1 = plan(S.date), it = P1 && P1.items.find(x => x.name === st.name); S.justDone = it && freeSlot(it) < 0 ? { d: S.date, i: it.i } : null; }
     const P2 = plan(S.date), me = P2 && P2.items.find(x => x.name === st.name), mates = me ? P2.items.filter(x => x.g === me.g && x !== me && !x.skip) : [];
     if (mates.some(m => freeSlot(m) >= 0 && m.done.length < me.done.length)) { stopRest(); toast('Superserie: ahora ' + mates.find(m => freeSlot(m) >= 0 && m.done.length < me.done.length).name); }
     else startRest(restFor(st.name, st.rest || 90), st.name); }
