@@ -6,6 +6,10 @@ Entreno guarda tu rutina, tus series, tu peso, tus medidas y tus molestias **sol
 
 Si tu perfil incluye vídeos de Google Drive, la app no contacta con Google hasta que tocas «Ver el vídeo de la técnica». Al tocarlo, el vídeo se carga desde Google Drive y se aplica la política de privacidad de Google.
 
+## Fotos de progreso (opcional)
+
+Las fotos que añadas se reducen y se guardan solo en tu dispositivo. No se envían a ningún servidor ni van en las copias, tampoco en la copia en la nube. Si borras tus datos o la app, se borran.
+
 ## Pasos y calorías de Salud (opcional)
 
 Si usas el atajo «Salud a Entreno», el atajo lee en tu iPhone los pasos y la energía activa del día y los copia al portapapeles. Entreno solo los lee cuando tocas «Traer de Salud», y los guarda en tu dispositivo. No se envían a ningún servidor; si tienes la copia en la nube, viajan dentro de ella, cifrados.

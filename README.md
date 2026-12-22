@@ -26,6 +26,10 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Récord con celebración:** partículas al batir un récord (nada si el sistema pide reducir el movimiento). El resumen compara además tu semana con la anterior a estas alturas.
 - **Cronómetro grande con pausa:** horas, minutos y segundos, gasto estimado al momento y botón para pausar; la pausa no cuenta en la duración.
 - **Resumen por semana, mes y año** en Progreso: series efectivas con su comparación a estas alturas del periodo anterior, gráfica con el pico marcado, claves y reparto por grupo muscular.
+- **Qué mostrar:** oculta en Ajustes las partes que no uses (preparación, hábitos, nivel, mapa muscular…) sin borrar datos.
+- **Catálogo para la rutina:** busca entre los ejercicios de gimnasio de MoveKit por nombre o músculo y se rellenan músculo, series, repeticiones, descanso y subida.
+- **Ritmo del peso:** kilos por semana en las últimas 4 semanas (u 8 si hay pocos pesos) y cuándo llegas a tu objetivo a ese ritmo.
+- **Fotos de progreso:** se guardan solo en el dispositivo, reducidas, con comparador antes y después. No van en las copias.
 - **Pasos y calorías de Salud** con un atajo de la app Atajos: copia los datos del día y Entreno los lee al tocar «Traer de Salud». Sin servidor.
 - **Mapa muscular** de frente y de espaldas: volumen de 7 días, músculos que aún se recuperan (48 h) y los de tu rutina sin trabajar en más de una semana.
 - **Importar de Strong o Hevy** con su CSV: calentamientos incluidos, sin duplicar lo que ya tienes y sin el cardio.
