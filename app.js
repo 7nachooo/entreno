@@ -353,7 +353,7 @@ function vHoy() {
   const date = S.date, P = plan(date), s = session(date), isToday = date === today();
   const day = fdate(date, { weekday: 'long', day: 'numeric', month: 'long' });
   const head = `<div class="hd"><div><h1>${P ? esc(P.ses.name) : 'Descanso'}</h1><p class="sub">${esc(day[0].toUpperCase() + day.slice(1))}${isToday ? '' : ' (no es hoy)'}</p></div><button class="link" data-a="pick">Cambiar</button></div>`;
-  if (!P) return head + dayTiles(date) + (isToday ? readyCard(date) + habitsCard(date) + dash(date, false) + backupNag() : '') + vRest(date);
+  if (!P) return head + dayTiles(date) + (isToday ? readyCard(date) + habitsCard(date) + healthCard(date) + dash(date, false) + backupNag() : '') + vRest(date);
   const needsCheck = ZN().length && ZN().some(z => !painToday(date, z)) && !(s && s.checked);
   const hurtNow = ZN().filter(z => (painToday(date, z) || {}).v > 0).map(z => cap(z) + ' ' + painToday(date, z).v);
   const painLine = ZN().length && !needsCheck ? `<button class="list-btn painl" data-a="painsheet">${hurtNow.length ? 'Molestias: ' + esc(hurtNow.join(', ')) + '. Cambiar' : 'Sin molestias hoy. Anotar molestia'}</button>` : '';
@@ -384,7 +384,7 @@ function vHoy() {
   const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px">Terminar sesión</button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
   const pre = isToday && !started, live = P.items.filter(x => !x.skip);
   const estMin = Math.round(live.reduce((a, x) => a + x.n * ((x.ex.rest || 90) + 40), 0) / 60 / 5) * 5 + 5;
-  const intro = pre ? readyCard(date, needsCheck) + `<button class="cta" data-a="sstart">${PLAY}Empezar entrenamiento</button><p class="ctas n">${live.length} ejercicios, ${planned} series, unos ${estMin} min</p>` + habitsCard(date) + weekMini(date) + coachCard() + backupNag() : '';
+  const intro = pre ? readyCard(date, needsCheck) + `<button class="cta" data-a="sstart">${PLAY}Empezar entrenamiento</button><p class="ctas n">${live.length} ejercicios, ${planned} series, unos ${estMin} min</p>` + habitsCard(date) + healthCard(date) + weekMini(date) + coachCard() + backupNag() : '';
   return head + (!done ? dayTiles(date) : '') + intro + allDone + (pre ? '' : check) + (fin || !started ? '' : prog) + (pre || fin ? '' : painLine) + (pre ? '<h2 class="sec">Ejercicios</h2>' : '') + cards + tail + finBtn;
 }
 function vRest(date) {
@@ -594,10 +594,12 @@ async function importText(text, pass) {
   if (!profile && !R) fail('no incluye rutina');
   if (profile) { R = profile; await put('meta', { id: 'profile', data: R }); }
   for (const k of ['sessions', 'sets', 'pain', 'body']) if (data[k].length) await putMany(k, data[k]);
+  if (d.extra && typeof d.extra === 'object' && JSON.stringify(d.extra).length < 2e6) for (const k of EXTRA) { const v = d.extra[k]; if (v && typeof v === 'object' && !Array.isArray(v)) await put('meta', { id: k, data: JSON.parse(JSON.stringify(v, (key, val) => key === '__proto__' || key === 'constructor' || key === 'prototype' ? undefined : val)) }); }
   S.pendingImport = null; dismissSheet();
   toast('Datos importados en este dispositivo.'); render();
 }
-const backup = () => ({ version: 1, exported: new Date().toISOString(), profile: R, sessions: all('sessions'), sets: all('sets'), pain: all('pain'), body: all('body') });
+const EXTRA = ['hab', 'health', 'status', 'rest', 'deload'];
+const backup = () => ({ version: 1, exported: new Date().toISOString(), profile: R, sessions: all('sessions'), sets: all('sets'), pain: all('pain'), body: all('body'), extra: Object.fromEntries(EXTRA.map(k => [k, (mem.meta.get(k) || {}).data]).filter(([, v]) => v)) });
 
 /* ================= Semana ================= */
 function vSemana() {
@@ -627,6 +629,7 @@ function vSemana() {
   ${dayTiles(today())}${dash(today(), false)}${loadTrend()}${readyTrend()}${habitImpact()}${coachCard()}
   ${R.cycle === false ? '' : `<section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>`}
   <section class="card">${rows}</section>
+  ${muscleMap()}
   <section class="card"><p class="lbl">Series efectivas por músculo esta semana, hechas frente a planificadas</p><div class="bars">${bars}</div>${vadv}</section>
   ${hist ? `<h2 class="sec">Historial</h2><section class="card">${hist}</section>` : ''}`;
 }
@@ -658,7 +661,7 @@ function vProgreso() {
   const cnt = {}; W.forEach(x => { cnt[x.ex] = (cnt[x.ex] || 0) + 1; }); const fav = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
   let mins = 0; for (const [, L] of idx().byDate) { const ts = L.map(x => Date.parse(x.ts)).filter(Boolean); if (ts.length > 1) mins += (Math.max(...ts) - Math.min(...ts)) / 60000; }
   const tot = days.length ? `<section class="card pad"><p class="lbl" style="margin-top:0">En total</p><div class="sumg tot${mins >= 60 ? '' : ' t3'}"><div><span>Entrenos</span><b class="n">${days.length}</b></div><div><span>Series</span><b class="n">${nf(W.length, 0)}</b></div><div><span>Volumen</span><b class="n">${nf(vol / 1000, 1)}<small> t</small></b></div>${mins >= 60 ? `<div><span>Horas</span><b class="n">${nf(mins / 60, 0)}</b></div>` : ''}</div>${fav ? `<p class="cmp">El que más haces: <span>${esc(fav[0])}</span>, ${fav[1]} series.</p>` : ''}</section>` : '';
-  return `<div class="hd"><div><h1>Progreso</h1><p class="sub">1RM estimado por ejercicio. ${recs ? recs + (recs === 1 ? ' récord' : ' récords') + ' en las últimas 4 semanas.' : ''}</p></div></div>${resumen}` + tot + heat + body;
+  return `<div class="hd"><div><h1>Progreso</h1><p class="sub">${liftedTotal()}1RM estimado por ejercicio. ${recs ? recs + (recs === 1 ? ' récord' : ' récords') + ' en las últimas 4 semanas.' : ''}</p></div></div>${resumen}` + tot + heat + body;
 }
 function vEjercicio(n) {
   const M = S.metric || 'e1', h = history(n, '9999'), all1 = h.map(x => { let b = null; x.sets.forEach(s => { if (!b || e1(+s.kg, +s.reps) > e1(+b.kg, +b.reps)) b = s; }); return { d: x.date, y: bestE1(x.sets), set: b ? fmtSet(b, false) : '' }; }).filter(p => p.y);
@@ -810,7 +813,7 @@ function vCuerpo() {
   ${avisosCard()}
   <section class="card"><p class="lbl">Pantalla encendida mientras entrenas</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))">${(() => { let on = true; try { on = localStorage.getItem('awake') !== '0'; } catch {} return [['1', 'Sí'], ['0', 'No']].map(([v, l]) => `<button class="btn${(on ? '1' : '0') === v ? ' on' : ''}" data-a="awake" data-v="${v}">${l}</button>`).join(''); })()}</div></section>
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
-  <h2 class="sec">Tus datos</h2>${cloudCard()}<section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia<input type="file" accept="application/json,.json" id="imp" hidden></label></section>
+  <h2 class="sec">Tus datos</h2>${cloudCard()}<section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia, o entrenos de Strong o Hevy (CSV)<input type="file" accept="application/json,.json,text/csv,.csv" id="imp" hidden></label></section>
     <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. ${lastBackup() ? 'Última copia: ' + (dayDiff(lastBackup(), today()) === 0 ? 'hoy' : 'hace ' + dayDiff(lastBackup(), today()) + ' días') + '. ' : 'Aún no has hecho ninguna copia. '}Tus entrenos no salen de aquí salvo en las copias que exportes tú y, si la activas, en la copia en la nube, cifrada en este iPhone antes de enviarla. Si activas los avisos, el servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
   <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>
   ${R.mk && Object.keys(R.mk).length ? `<p class="credit" style="margin:4px 16px 8px">${MK_CREDIT}</p>` : ''}`;
@@ -850,7 +853,7 @@ function strongCSV() {
 function vStart() {
   return `<div class="hd"><div><h1>Entreno</h1><p class="sub">Registro de gimnasio que funciona sin conexión</p></div></div>
   <section class="card pad"><p class="big" style="margin-bottom:6px">Tus datos son solo tuyos</p><p class="sub" style="margin:0">Rutina, series, peso y molestias se guardan solo en este dispositivo. No hay cuentas ni analítica. Los avisos son opcionales: si los activas, un servidor guarda la dirección de avisos de este iPhone y a qué hora avisar, nada de tus entrenos.</p></section>
-  <section style="display:grid;gap:8px"><label class="btn main wide" style="display:grid;place-items:center">Importar mi archivo (JSON)<input type="file" accept="application/json,.json" id="imp" hidden></label>
+  <section style="display:grid;gap:8px"><label class="btn main wide" style="display:grid;place-items:center">Importar mi archivo (JSON)<input type="file" accept="application/json,.json,text/csv,.csv" id="imp" hidden></label>
   <button class="btn wide" data-a="cloudget">Recuperar mi copia de la nube</button>
   <button class="btn wide" data-a="template">Empezar con la plantilla PPL de 5 días</button></section>`;
 }
@@ -1176,6 +1179,10 @@ document.addEventListener('click', async e => {
       if (s.pauseAt) { s.paused = (s.paused || 0) + Math.max(0, Date.now() - Date.parse(s.pauseAt)); s.pauseAt = null; toast('Seguimos.'); } else { s.pauseAt = new Date().toISOString(); stopRest(); toast('Sesión en pausa.'); }
       await put('sessions', s); render(); break; }
     case 'per': S.per = b.dataset.v; render(); break;
+    case 'hpaste': { let tx = ''; try { tx = await navigator.clipboard.readText(); } catch { }
+      const h = parseHealth(tx); if (h) { await saveHealth(h); toast(`Salud: ${nf(h.steps, 0)} pasos y ${nf(h.kcal, 0)} kcal.`); render(); } else { S.sheet = { kind: 'health' }; healthSheet(tx ? 'Lo que hay copiado no viene del atajo.' : ''); } break; }
+    case 'hhelp': S.sheet = { kind: 'health' }; healthSheet(); break;
+    case 'mmode': S.mmode = b.dataset.v; render(); break;
     case 'grp': S.grp = S.grp || new Set(); b.dataset.v === '1' ? S.grp.add(+b.dataset.i) : S.grp.delete(+b.dataset.i); render(); break;
     case 'gadj': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); if (!x) break;
       const s = ensureSession(S.date, codeFor(S.date)), d = +b.dataset.d, f = b.dataset.f, isS = x.ex.unit === 's', dn = x.done.length;
@@ -1233,7 +1240,7 @@ document.addEventListener('change', async e => {
   if (e.target.id !== 'imp' || !e.target.files[0]) return;
   const f = e.target.files[0]; e.target.value = '';
   if (f.size > MAX_IMPORT) return toast('El archivo es demasiado grande.');
-  try { await importText(await f.text()); } catch (err) { toast(err && err.message && err.message.startsWith('Archivo') ? err.message : 'Ese archivo no es una copia válida.'); }
+  try { const tx = await f.text(); if (/\.csv$/i.test(f.name) || /^\uFEFF?"?(date|title)"?[,;]/i.test(tx)) await importCSV(tx); else await importText(tx); } catch (err) { toast(err && err.message && /^(Archivo|CSV)/.test(err.message) ? err.message : 'Ese archivo no es una copia válida.'); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id === 'zform') { e.preventDefault(); const f = new FormData(e.target), z = S.zed.z, name = String(f.get('name') || '').trim().toLowerCase().slice(0, 40); if (!name) return;
@@ -1249,6 +1256,8 @@ document.addEventListener('submit', async e => {
     try { await saveProfile(S.edit.i == null ? 'Ejercicio añadido.' : 'Guardado.'); } catch (err) { toast(err.message || 'No se pudo guardar.'); } return; }
   if (e.target.id === 'swapform') { e.preventDefault(); const n = $('#swapname').value.trim().slice(0, 60); if (!n) return; const i = e.target.dataset.i, s = ensureSession(S.date, codeFor(S.date)); s.swap = { ...(s.swap || {}), [i]: n }; await put('sessions', s); S.open = +i; closeSheet(); return; }
   if (e.target.id === 'habform') { e.preventDefault(); R.habits = [...new FormData(e.target).getAll('h')].map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 6); dismissSheet(); await saveProfile('Hábitos guardados.'); return; }
+  if (e.target.id === 'healthform') { e.preventDefault(); const f = new FormData(e.target), st = parseFloat(String(f.get('steps') || '').replace(/\./g, '').replace(',', '.')), kc = parseFloat(String(f.get('kcal') || '').replace(/\./g, '').replace(',', '.'));
+    if (!(isNum(st, 0, 200000) || isNum(kc, 0, 20000))) return healthSheet('Escribe los pasos o las kcal.'); await saveHealth({ date: today(), steps: isNum(st, 0, 200000) ? Math.round(st) : null, kcal: isNum(kc, 0, 20000) ? Math.round(kc) : null }); dismissSheet(); render(); return; }
   if (e.target.id === 'goalform') { e.preventDefault(); const f = new FormData(e.target), num = (k, lo, hi) => { const v = parseFloat(String(f.get(k) || '').replace(',', '.')); return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 10) / 10 : null; };
     R.goalKg = num('goalKg', 30, 300); R.goalFat = num('goalFat', 3, 60); dismissSheet(); await saveProfile('Objetivos guardados.'); return; }
   if (e.target.id === 'measform') { e.preventDefault(); const f = new FormData(e.target), prev = mem.body.get(today()) || { id: today(), date: today(), kg: null };
@@ -1608,6 +1617,129 @@ function weekMini(date) {
     ${cell(gauge(load, Math.round(load * 100) + '<small>%</small>', 'ramp'), 'Carga')}${cell(gauge(W.count / W.goal, W.count + '<small>/' + W.goal + '</small>', 'var(--gauge)'), 'Entrenos')}
     ${cell('<i class="wki n">' + W.streak + '</i>', W.streak === 1 ? 'Semana de racha' : 'Semanas de racha')}${cell('<i class="wki n">' + lv.L + '</i>', 'Nivel, ' + nf(lv.to - X.xp, 0) + ' XP más')}</div>
     <span class="wkm">${msg}</span></button>`;
+}
+
+/* ================= Salud del iPhone mediante un atajo ================= */
+// El atajo copia «entreno-salud;AAAA-MM-DD;pasos;kcal» y la app lo lee del portapapeles al tocar el botón. Nada pasa por ningún servidor.
+function parseHealth(tx) {
+  const m = /entreno-salud;(\d{4}-\d{2}-\d{2});([\d.,]+);([\d.,]+)/.exec(String(tx || '')); if (!m || !isDate(m[1])) return null;
+  const n = v => Math.round(parseFloat(v.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')));
+  const steps = n(m[2]), kcal = n(m[3]); if (!isNum(steps, 0, 200000) || !isNum(kcal, 0, 20000) || m[1] > today() || m[1] < addDays(today(), -14)) return null;
+  return { date: m[1], steps, kcal };
+}
+async function saveHealth(h) { const H = { ...((mem.meta.get('health') || {}).data || {}) }; H[h.date] = { steps: h.steps, kcal: h.kcal };
+  for (const k of Object.keys(H)) if (k < addDays(today(), -400)) delete H[k]; await put('meta', { id: 'health', data: H }); }
+function healthCard(date) {
+  const H = (mem.meta.get('health') || {}).data || {}, h = H[date], wk = Array.from({ length: 7 }, (_, k) => H[addDays(date, -1 - k)]).filter(x => x && x.steps != null);
+  const avg = wk.length ? Math.round(wk.reduce((a, x) => a + x.steps, 0) / wk.length) : null, gym = summary(date);
+  if (!h && !Object.keys(H).length) return `<section class="card alert hl"><div class="g"><b>Pasos y calorías de Salud</b><small>Con un atajo de iPhone los traes aquí en un toque.</small></div><div class="acts"><button class="btn main sm" data-a="hhelp">Configurar</button></div></section>`;
+  return `<section class="card act"><div class="gh"><b>Actividad de hoy</b><button class="link" data-a="hhelp" aria-label="Cómo funciona">Ayuda</button></div>
+  <div class="actg"><div><span>Pasos</span><b class="n">${h && h.steps != null ? nf(h.steps, 0) : '–'}</b><small class="n">${avg != null ? 'Media 7 días: ' + nf(avg, 0) : ''}</small></div><div><span>Energía activa</span><b class="n">${h && h.kcal != null ? nf(h.kcal, 0) + '<small> kcal</small>' : '–'}</b><small class="n">${gym && gym.kcal ? 'Gimnasio: unas ' + gym.kcal + ' kcal más' : ''}</small></div></div>
+  <button class="btn wide" data-a="hpaste">Traer de Salud</button></section>`;
+}
+function healthSheet(msg) {
+  const h = ((mem.meta.get('health') || {}).data || {})[today()] || {};
+  openSheet(`<p class="big">Pasos y calorías de Salud</p>
+  <p class="sub" style="margin:2px 0 12px">Una app web no puede leer Salud, pero un atajo sí. Lo creas una vez en la app Atajos y luego, al ejecutarlo, copia tus datos de hoy para que Entreno los lea. No pasa por ningún servidor.</p>
+  <ol class="steps">
+    <li>En Atajos, crea un atajo nuevo y llámalo <b>Salud a Entreno</b>.</li>
+    <li>Añade <b>Buscar muestras de salud</b>: tipo <b>Pasos</b>, fecha de inicio <b>es hoy</b>. Luego <b>Calcular estadísticas</b> con <b>Suma</b>.</li>
+    <li>Repite con tipo <b>Energía activa</b>, también con <b>Suma</b>.</li>
+    <li>Añade <b>Texto</b> y escribe <code>entreno-salud;</code> seguido de la <b>Fecha actual</b> con formato personalizado <code>yyyy-MM-dd</code>, otro <code>;</code>, la suma de pasos, <code>;</code> y la suma de energía.</li>
+    <li>Añade <b>Copiar al portapapeles</b>.</li>
+    <li>Ejecútalo cuando quieras (o con una automatización a las 21:00), abre Entreno y toca <b>Traer de Salud</b>.</li>
+  </ol>
+  <p class="lbl" style="margin:14px 0 6px">O escríbelos a mano</p>
+  <form id="healthform"><div class="meas"><label><span>Pasos</span><input class="pw" name="steps" inputmode="numeric" value="${h.steps ?? ''}"></label><label><span>Energía activa, kcal</span><input class="pw" name="kcal" inputmode="numeric" value="${h.kcal ?? ''}"></label></div>
+  ${msg ? `<p class="hurt" style="margin:8px 0 0;font-size:.88rem">${esc(msg)}</p>` : ''}
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" type="submit">Guardar</button><button class="btn" type="button" data-a="sclose">Cerrar</button></div></form>`);
+}
+
+/* ================= importar de Strong o Hevy (CSV) ================= */
+function csvRows(tx) {
+  tx = tx.replace(/^\uFEFF/, ''); const first = tx.split('\n', 1)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < tx.length; i++) { const c = tx[i];
+    if (q) { if (c === '"') { if (tx[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true; else if (c === sep) { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && tx[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; if (rows.length > 60001) break; } else cell += c; }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12, ene: 1, abr: 4, ago: 8, dic: 12 };
+function csvDate(v) {
+  v = String(v || '').trim(); let m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(v);
+  if (m) return { d: `${m[1]}-${m[2]}-${m[3]}`, t: m[4] ? `${m[1]}-${m[2]}-${m[3]}T${pad(+m[4])}:${m[5]}:00` : '' };
+  m = /^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})(?:,? (\d{1,2}):(\d{2}))?/.exec(v); if (m && MON[m[2].toLowerCase()]) { const d = `${m[3]}-${pad(MON[m[2].toLowerCase()])}-${pad(+m[1])}`; return { d, t: m[4] ? `${d}T${pad(+m[4])}:${m[5]}:00` : '' }; }
+  return null;
+}
+async function importCSV(tx) {
+  const R0 = csvRows(tx); if (R0.length < 2) fail('CSV vacío.');
+  const H = R0[0].map(h => h.trim().toLowerCase()), col = (...n) => H.findIndex(h => n.includes(h));
+  const cD = col('date', 'start_time', 'fecha'), cE = col('exercise name', 'exercise_title', 'ejercicio'), cO = col('set order', 'set_index'), cR = col('reps', 'repeticiones'),
+    cK = col('weight', 'weight_kg', 'weight (kg)', 'peso'), cL = col('weight_lbs', 'weight (lbs)'), cT = col('set_type'), cS = col('seconds', 'duration_seconds'), cX = col('distance', 'distance_km');
+  if (cD < 0 || cE < 0 || cR < 0) throw new Error('CSV: no reconozco las columnas. Exporta desde Strong o Hevy.');
+  const have = new Set(all('sets').map(x => x.date + '|' + x.ex)), out = [], counter = {}; let skipped = 0;
+  for (const r of R0.slice(1)) {
+    const dd = csvDate(r[cD]), ex = String(r[cE] || '').trim().slice(0, 80); if (!dd || !ex || dd.d > today()) { skipped++; continue; }
+    const typ = cT >= 0 ? String(r[cT] || '').toLowerCase() : '', ordRaw = cO >= 0 ? String(r[cO] || '').trim() : '';
+    const warm = /warm/.test(typ) || /^w$/i.test(ordRaw), key = dd.d + '|' + ex; counter[key] = (counter[key] || 0) + 1;
+    const order = warm ? 100 + counter[key] : (parseInt(ordRaw) > 0 ? Math.min(99, parseInt(ordRaw) + (cT >= 0 && /^\d+$/.test(ordRaw) && +ordRaw === 0 ? 1 : 0)) : counter[key]);
+    const num = v => { const x = parseFloat(String(v || '').replace(',', '.')); return Number.isFinite(x) ? x : 0; };
+    let kg = cK >= 0 ? num(r[cK]) : 0; if (!kg && cL >= 0) kg = num(r[cL]) * .45359237; kg = Math.round(kg * 100) / 100;
+    let reps = Math.round(num(r[cR])); const secs = cS >= 0 ? num(r[cS]) : 0;
+    if (!reps && ((cX >= 0 && num(r[cX]) > 0) || secs >= 300)) { skipped++; continue; }   // cardio: no cuenta como series de fuerza
+    if (!reps) reps = Math.round(secs);
+    if (!(kg >= 0 && kg <= 1000 && reps > 0 && reps <= 3600)) { skipped++; continue; }
+    if (have.has(dd.d + '|' + ex)) { skipped++; continue; }   // ese ejercicio ese día ya está: no se duplica
+    out.push({ id: ('csv-' + dd.d + '-' + order + '-' + hashStr(ex)).slice(0, 80), date: dd.d, ex, order, t: warm ? 'w' : /drop/.test(typ) ? 'd' : /fail/.test(typ) ? 'f' : undefined, kg, reps, ts: dd.t });
+    if (out.length > 50000) break;
+  }
+  out.forEach(x => have.add(x.date + '|' + x.ex));
+  if (!out.length) throw new Error(skipped ? 'CSV: todo lo del archivo ya estaba o no es válido.' : 'CSV sin series.');
+  const clean = cleanData({ sets: out }).sets; await putMany('sets', clean);
+  const days = new Set(clean.map(x => x.date)); toast(`Importadas ${nf(clean.length, 0)} series de ${days.size} días.${skipped ? ' ' + skipped + ' ya estaban o no valían.' : ''}`); render();
+}
+const hashStr = t => { let h = 2166136261; for (const c of t) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+
+/* ================= mapa muscular ================= */
+// Cuerpo esquemático propio, de frente y de espaldas. Cada forma es un músculo de la app.
+const BODY_F = { 'hombro anterior': ['M27 35 Q31 31 37 33 L36 42 Q30 44 26 42 Z'], 'hombro lateral': ['M24 37 Q26 33 28 34 L27 44 Q23 44 23 41 Z'],
+  pecho: ['M49 34 L38 34 Q35 38 35 45 Q38 52 49 52 Z'], 'bíceps': ['M26 45 L31 45 Q32 55 29 62 L24 62 Q22 54 26 45 Z'],
+  abdomen: ['M43 54 L49 54 L49 82 L44 80 Q41 68 43 54 Z', 'M37 55 L42 55 Q40 68 42 80 L38 77 Q35 66 37 55 Z'], 'cuádriceps': ['M36 89 L48 92 Q48 112 45 127 L39 129 Q33 113 36 89 Z'],
+  gemelo: ['M37 136 L44 136 Q44 152 42 166 L39 166 Q35 151 37 136 Z'] };
+const BODY_B = { 'trapecio': ['M50 26 L41 33 L50 50 Z'], 'hombro posterior': ['M26 37 Q30 32 37 34 L36 43 Q29 45 25 42 Z'], espalda: ['M49 52 L40 36 L36 44 Q36 58 41 66 L49 72 Z'],
+  'tríceps': ['M25 45 L31 45 Q32 55 29 62 L24 62 Q21 54 25 45 Z'], lumbar: ['M44 70 L49 74 L49 83 L43 82 Q42 76 44 70 Z'], 'glúteo': ['M49 86 L38 85 Q34 92 37 100 Q43 104 49 101 Z'],
+  femoral: ['M37 104 L48 104 Q48 118 45 130 L39 131 Q34 118 37 104 Z'], gemelo: ['M36 136 L45 136 Q46 150 43 164 L39 165 Q34 150 36 136 Z'] };
+const BODY_BASE = ['M41 4 Q50 -1 59 4 Q61 16 55 24 L55 29 L45 29 L45 24 Q39 16 41 4 Z', 'M23 63 L29 63 Q27 76 23 90 L18 89 Q19 76 23 63 Z', 'M17 91 L23 91 L22 99 L16 98 Z', 'M40 86 L60 86 L58 92 L42 92 Z', 'M37 168 L43 168 L44 176 L35 176 Z'];
+const mirror = d => d.replace(/([MLQZ])([^MLQZ]*)/g, (all, c, nums) => c + nums.replace(/(-?[\d.]+) (-?[\d.]+)/g, (m, x, y) => (100 - x).toFixed(1).replace(/\.0$/, '') + ' ' + y));
+function muscleMap() {
+  const mode = S.mmode || 'vol', t = today(), I = idx(), lookup = {};
+  Object.values(R.sessions).forEach(ss => ss.ex.forEach(e => { lookup[e.n] = e; if (e.alt) lookup[e.alt] = e; }));
+  const vol = {}, last = {};
+  for (const d of [...I.byDate.keys()].filter(d => d >= addDays(t, -30) && d <= t).sort()) for (const x of I.byDate.get(d).filter(isWork)) {
+    const e = lookup[x.ex], mk = mkOf(x.ex); const ms = e ? [[e.m, 1], [e.m2, .5]] : mk ? mk.prim.map(m => [m.toLowerCase(), 1]) : [];
+    for (const [m0, w] of ms) { if (!m0) continue; const m = m0 === 'trapecio' ? 'trapecio' : m0; if (d >= addDays(t, -6)) vol[m] = (vol[m] || 0) + w; if (w === 1) last[m] = d; }
+  }
+  const mine = new Set(Object.values(R.sessions).flatMap(ss => ss.ex.flatMap(e => [e.m, e.m2]).filter(Boolean)));
+  const lvl = m => { if (mode === 'vol') { const v = vol[m] || 0; return v ? Math.min(1, .25 + v / 16) : 0; }
+    const ago = last[m] ? dayDiff(last[m], t) : 99; if (mode === 'rec') return ago <= 0 ? 1 : ago === 1 ? .7 : ago === 2 ? .4 : 0; return ago >= 8 && mine.has(m) ? 1 : 0; };
+  const col = mode === 'vol' ? 'var(--gauge)' : mode === 'rec' ? 'var(--rec)' : 'var(--thumb)';
+  const fig = (B, label) => { const parts = Object.entries(B).map(([m, ds]) => { const l = lvl(m), f = l ? `fill="${col}" fill-opacity="${(.25 + l * .75).toFixed(2)}"` : 'fill="var(--fill)"';
+      return ds.map(d => `<path d="${d}" ${f}/><path d="${mirror(d)}" ${f}/>`).join('').replace(/<path /, `<path data-m="${esc(m)}" `); }).join('');
+    const base = BODY_BASE.map(d => `<path d="${d}" fill="var(--fill)"/>` + (d.startsWith('M41 4') || d.startsWith('M40 86') ? '' : `<path d="${mirror(d)}" fill="var(--fill)"/>`)).join('');
+    return `<figure><svg viewBox="12 -2 76 182" aria-hidden="true">${base}${parts}</svg><figcaption>${label}</figcaption></figure>`; };
+  const names = Object.keys({ ...BODY_F, ...BODY_B }).filter(m => mode !== 'off' || mine.has(m)), lit = names.filter(m => lvl(m) > 0);
+  const desc = mode === 'vol' ? (lit.length ? 'Más intenso cuantas más series en los últimos 7 días.' : 'Sin series en los últimos 7 días.')
+    : mode === 'rec' ? (lit.length ? 'Entrenado en las últimas 48 horas: aún se está recuperando.' : 'Nada en recuperación: todo listo.') : (lit.length ? 'Sin entrenar desde hace más de una semana.' : 'Has trabajado todo en la última semana.');
+  return `<h2 class="sec">Mapa muscular</h2><section class="card pad mmap"><div class="seg c3" role="group" aria-label="Qué mostrar">${[['vol', 'Volumen'], ['rec', 'Recuperando'], ['off', 'Sin trabajar']].map(([k, l]) => `<button class="btn${mode === k ? ' on' : ''}" data-a="mmode" data-v="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
+  <div class="figs" role="img" aria-label="${esc(desc + (lit.length ? ' ' + lit.map(cap).join(', ') + '.' : ''))}">${fig(BODY_F, 'Frente')}${fig(BODY_B, 'Espalda')}</div>
+  <p class="sub" style="margin:8px 0 0">${desc}${lit.length && mode !== 'vol' ? ' ' + esc(lit.map(cap).join(', ')) + '.' : ''}</p></section>`;
+}
+
+/* ================= total movido ================= */
+function liftedTotal() {
+  const I = idx(), key = 'tot'; let v = I.hist.get(key); if (v == null) { v = 0; for (const x of all('sets')) if (isWork(x)) v += (+x.kg || 0) * (+x.reps || 0); I.hist.set(key, v); }
+  if (!v) return ''; const t = v / 1000; return `Has movido ${nf(t >= 100 ? Math.round(t) : t, t >= 100 ? 0 : 1)} toneladas en total. `;
 }
 
 /* ================= arranque ================= */

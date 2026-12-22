@@ -6,13 +6,17 @@ Entreno guarda tu rutina, tus series, tu peso, tus medidas y tus molestias **sol
 
 Si tu perfil incluye vídeos de Google Drive, la app no contacta con Google hasta que tocas «Ver el vídeo de la técnica». Al tocarlo, el vídeo se carga desde Google Drive y se aplica la política de privacidad de Google.
 
+## Pasos y calorías de Salud (opcional)
+
+Si usas el atajo «Salud a Entreno», el atajo lee en tu iPhone los pasos y la energía activa del día y los copia al portapapeles. Entreno solo los lee cuando tocas «Traer de Salud», y los guarda en tu dispositivo. No se envían a ningún servidor; si tienes la copia en la nube, viajan dentro de ella, cifrados.
+
 ## Copia en la nube (opcional)
 
 Si activas la copia en la nube, tus datos se cifran en tu dispositivo con AES-256-GCM antes de salir de él. La clave se obtiene de tu contraseña y de un código de recuperación con PBKDF2-SHA256 (600.000 iteraciones) y no se envía nunca. El servidor está en Supabase (Unión Europea, París).
 
 | Qué se guarda | Para qué | Cuánto tiempo |
 |---|---|---|
-| Tus datos cifrados (rutina, series, peso, medidas y molestias) | Recuperarlos si pierdes o cambias de dispositivo | Hasta que desactives la copia o borres tus datos |
+| Tus datos cifrados (rutina, series, peso, medidas, molestias, hábitos, pasos y calorías) | Recuperarlos si pierdes o cambias de dispositivo | Hasta que desactives la copia o borres tus datos |
 | Hash SHA-256 de tu código de recuperación | Encontrar tu copia | Igual que la anterior |
 | Hash SHA-256 de un permiso de escritura derivado de tu contraseña | Que solo tú puedas cambiar o borrar la copia | Igual que la anterior |
 | Hash de tu IP, con una sal del servidor | Limitar intentos y evitar abusos | 24 horas |
