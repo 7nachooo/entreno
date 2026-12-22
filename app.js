@@ -603,12 +603,13 @@ const backup = () => ({ version: 1, exported: new Date().toISOString(), profile:
 
 /* ================= Semana ================= */
 function vSemana() {
-  const t = today(), w = cycleWeek(t), mon = addDays(t, -((dt(t).getDay() + 6) % 7)), start = addDays(mon, -7 * w);
+  const t = today(), off = S.wkOff || 0, ref = off ? addDays(monday(t), -7 * off + 6) : t, w = cycleWeek(ref), mon = monday(ref), start = addDays(mon, -7 * w);
+  const first = [...idx().byDate.keys()].sort()[0], canBack = first && first < mon;
   const cyc = WEEK.map((name, i) => `<div class="${i === w ? 'on' : ''}"><b>${name.split(' ')[0]}</b>${esc(fdate(addDays(start, 7 * i), { day: 'numeric', month: 'short' }))}</div>`).join('');
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
   const doneDays = days.filter(d => all('sets').some(x => x.date === d));
   const rows = days.map(d => {
-    const c = codeFor(d), did = doneDays.includes(d), past = d < t;
+    const c = codeFor(d), did = doneDays.includes(d), past = d < t;  // estado real respecto a hoy
     const nd = all('sets').filter(x => x.date === d).length;
     const st = did ? `<span class="ok n">${nd} series</span>` : c === null ? '<span class="mut">Descanso</span>' : past ? '<span class="hurt">Sin hacer</span>' : d === t ? '<span style="color:var(--acc)">Hoy</span>' : '<span class="ter">Pendiente</span>';
     return `<button class="row${d === t ? ' today' : ''}" data-a="goday" data-d="${d}"><div class="g"><b>${esc(cap(fdate(d, { weekday: 'long', day: 'numeric' })))}</b><small>${c ? esc(R.sessions[c].name) : (R.mobilityDays || []).includes(dt(d).getDay()) ? 'Movilidad' : 'Descanso'}</small></div>${st}</button>`;
@@ -622,16 +623,20 @@ function vSemana() {
   const lo = Object.entries(musc).filter(([m, v]) => v.plan > 0 && v.plan < 10 && !['hombro anterior', 'abdomen', 'gemelo'].includes(m)).map(([m]) => m), hi = Object.entries(musc).filter(([, v]) => v.plan > 22).map(([m]) => m);
   const listY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
   const vadv = [lo.length ? `Menos de 10 series a la semana en ${esc(listY(lo))}. Para que crezca, apunta a 10–20: añade 2 o 3 series en tu rutina.` : '', hi.length ? `Más de 22 series en ${esc(listY(hi))}. Si te cuesta recuperar o se estanca, quita alguna.` : ''].filter(Boolean).map(t => `<p class="note" style="margin:10px 0 0">${t}</p>`).join('');
-  const past = [...new Set(all('sets').map(x => x.date))].filter(d => d < mon).sort().reverse().slice(0, 12);
+  const past = off ? doneDays.slice().reverse() : [...new Set(all('sets').map(x => x.date))].filter(d => d < mon).sort().reverse().slice(0, 12);
   const hist = past.map(d => { const M = summary(d), c = codeFor(d);
     return `<button class="row" data-a="goday" data-d="${d}"><div class="g"><b>${esc(c && R.sessions[c] ? R.sessions[c].name : 'Entreno')}</b><small class="n">${esc(cap(fdate(d)))}, ${M.sets} series${M.recs.length ? `, <span class="recc">${M.recs.length} ${M.recs.length === 1 ? 'récord' : 'récords'}</span>` : ''}</small></div><span class="v n">${nf(M.vol, 0)}<small> kg</small></span></button>`; }).join('');
-  return `<div class="hd"><div><h1>Semana</h1><p class="sub">${R.cycle === false ? 'Tu rutina, día a día.' : esc(cap(WEEK[w])) + '.'}</p></div></div>
-  ${dayTiles(today())}${dash(today(), false)}${loadTrend()}${readyTrend()}${habitImpact()}${coachCard()}
+  const span = `${+mon.slice(8)}${mon.slice(5, 7) !== addDays(mon, 6).slice(5, 7) ? ' ' + fdate(mon, { month: 'short' }) : ''} al ${esc(fdate(addDays(mon, 6), { day: 'numeric', month: 'short' }))}`;
+  const nav = `<div class="wnav"><button class="wbtn" data-a="wk" data-d="1" aria-label="Semana anterior"${canBack ? '' : ' disabled'}><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div><b>${off === 0 ? 'Esta semana' : off === 1 ? 'Semana pasada' : 'Hace ' + off + ' semanas'}</b><small class="n">Del ${span}</small></div>
+    <button class="wbtn" data-a="wk" data-d="-1" aria-label="Semana siguiente"${off ? '' : ' disabled'}><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+  return `<div class="hd"><div><h1>Semana</h1><p class="sub">${R.cycle === false ? 'Tu rutina, día a día.' : esc(cap(WEEK[w])) + '.'}</p></div>${off ? '<button class="link" data-a="wk" data-d="0">Hoy</button>' : ''}</div>
+  ${nav}${dayTiles(ref, off ? null : t)}${dash(ref, false, true)}${off ? '' : loadTrend() + readyTrend() + habitImpact() + coachCard()}
   ${R.cycle === false ? '' : `<section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>`}
   <section class="card">${rows}</section>
-  ${muscleMap()}
-  <section class="card"><p class="lbl">Series efectivas por músculo esta semana, hechas frente a planificadas</p><div class="bars">${bars}</div>${vadv}</section>
-  ${hist ? `<h2 class="sec">Historial</h2><section class="card">${hist}</section>` : ''}`;
+  ${muscleMap(off ? addDays(mon, 6) : t)}
+  <section class="card"><p class="lbl">Series efectivas por músculo ${off ? 'esa' : 'esta'} semana, hechas frente a planificadas</p><div class="bars">${bars}</div>${vadv}</section>
+  ${hist ? `<h2 class="sec">${off ? 'Sesiones de esa semana' : 'Historial'}</h2><section class="card">${hist}</section>` : ''}`;
 }
 
 /* ================= Progreso ================= */
@@ -1081,7 +1086,7 @@ function burst() {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden && !SH.closing) { e.preventDefault(); closeSheet(); } });
 document.addEventListener('click', async e => {
-  const tb = e.target.closest('#tabs button'); if (tb) { S.tab = tb.dataset.tab; S.ex = ''; S.edit = null; render(); scrollTo(0, 0); return; }
+  const tb = e.target.closest('#tabs button'); if (tb) { if (tb.dataset.tab !== S.tab) S.wkOff = 0; S.tab = tb.dataset.tab; S.ex = ''; S.edit = null; render(); scrollTo(0, 0); return; }
   if (SH.moved) return;
   if (e.target.id === 'scrim') return closeSheet();
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -1182,6 +1187,7 @@ document.addEventListener('click', async e => {
     case 'hpaste': { let tx = ''; try { tx = await navigator.clipboard.readText(); } catch { }
       const h = parseHealth(tx); if (h) { await saveHealth(h); toast(`Salud: ${nf(h.steps, 0)} pasos y ${nf(h.kcal, 0)} kcal.`); render(); } else { S.sheet = { kind: 'health' }; healthSheet(tx ? 'Lo que hay copiado no viene del atajo.' : ''); } break; }
     case 'hhelp': S.sheet = { kind: 'health' }; healthSheet(); break;
+    case 'wk': { const d = +b.dataset.d; S.wkOff = d === 0 ? 0 : Math.max(0, (S.wkOff || 0) + d); render(); scrollTo(0, 0); break; }
     case 'mmode': S.mmode = b.dataset.v; render(); break;
     case 'grp': S.grp = S.grp || new Set(); b.dataset.v === '1' ? S.grp.add(+b.dataset.i) : S.grp.delete(+b.dataset.i); render(); break;
     case 'gadj': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); if (!x) break;
@@ -1435,11 +1441,11 @@ function goalSheet() {
 const PLAY = '<svg viewBox="0 0 12 14" width="13" height="15" aria-hidden="true"><path d="M1.5 1.2v11.6c0 .8.9 1.3 1.6.9l9-5.8c.6-.4.6-1.3 0-1.7l-9-5.8c-.7-.4-1.6.1-1.6.8z" fill="currentColor"/></svg>';
 const DUMB = '<svg viewBox="0 0 20 12" width="17" height="11" aria-hidden="true"><g fill="currentColor"><rect x="0" y="4" width="2.2" height="4" rx="1"/><rect x="2.6" y="1" width="3" height="10" rx="1.2"/><rect x="5.8" y="5" width="8.4" height="2" rx="1"/><rect x="14.4" y="1" width="3" height="10" rx="1.2"/><rect x="17.8" y="4" width="2.2" height="4" rx="1"/></g></svg>';
 const ARROW = '<svg class="ar" viewBox="0 0 14 12" width="14" height="12" aria-hidden="true"><path d="M1 6h11M7.5 1.5 12 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function dayTiles(sel) {
+function dayTiles(sel, hl = sel) {
   const W = weekInfo(sel), t = today(), L = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   return `<nav class="tiles" aria-label="Días de la semana">${W.days.map((d, i) => { const did = W.trained.has(d), plan = !!codeFor(d), fut = d > t;
     const st = did ? 'entrenado' : plan ? (fut || d === t ? 'toca entrenar' : 'sin entrenar') : 'descanso';
-    return `<button class="dt${d === sel ? ' on' : ''}${d === t ? ' now' : ''}${fut ? ' fut' : ''}" data-a="goday" data-d="${d}"${d === sel ? ' aria-current="date"' : ''}>
+    return `<button class="dt${d === hl ? ' on' : ''}${d === t ? ' now' : ''}${fut ? ' fut' : ''}" data-a="goday" data-d="${d}"${d === hl ? ' aria-current="date"' : ''}>
       <small aria-hidden="true">${L[i]}</small><b class="n">${+d.slice(8)}</b><span class="vh">${esc(fdate(d, { weekday: 'long' }))}, ${st}</span><span class="bd ${did ? 'did' : plan ? 'plan' : 'rest'}">${did || plan ? DUMB : '<span class="zz">z<sup>z</sup></span>'}</span></button>`; }).join('')}</nav>`;
 }
 function gauge(frac, center, color) {
@@ -1449,7 +1455,7 @@ function gauge(frac, center, color) {
     return `<line x1="${(60 + 41 * c).toFixed(1)}" y1="${(60 + 41 * sn).toFixed(1)}" x2="${(60 + 52 * c).toFixed(1)}" y2="${(60 + 52 * sn).toFixed(1)}" stroke="${i < on ? (color === 'ramp' ? ramp(i / (N - 1)) : color) : 'var(--tick)'}"/>`; }).join('');
   return `<div class="gauge"><svg viewBox="0 0 120 120" aria-hidden="true"><g stroke-width="3.2" stroke-linecap="round">${ticks}</g></svg><b class="n"><span>${center}</span></b></div>`;
 }
-function dash(date, withMsg) {
+function dash(date, withMsg, noTitle) {
   const W = weekInfo(date), mon = W.days[0], t = today();
   let planned = 0, doneN = 0, mins = 0, timed = 0, lastD = null;
   for (const d of W.days) { const c = codeFor(d); if (c && R.sessions[c]) planned += R.sessions[c].ex.reduce((a, e) => a + setsFor(e, cycleWeek(d)), 0);
@@ -1459,12 +1465,14 @@ function dash(date, withMsg) {
   const left = Math.max(0, W.goal - W.count);
   const X = xpStats(), lv = levelOf(X.xp), lp = Math.round((X.xp - lv.from) / (lv.to - lv.from) * 100), ago = lastD ? dayDiff(lastD, t) : null;
   const msg = !left ? (W.streak > 1 ? `Semana cumplida: llevas ${W.streak} seguidas.` : 'Semana cumplida.') : W.streak && date === t ? `${left === 1 ? 'Un entreno más' : left + ' entrenos más'} y la racha sube a ${W.streak + 1} semanas.` : '';
-  return `<h2 class="sec">${mon === monday(t) ? 'Esta semana' : 'Semana del ' + esc(fdate(mon, { day: 'numeric', month: 'short' }))}</h2><div class="g2">
+  const isNow = mon === monday(t);
+  return `${noTitle ? '' : `<h2 class="sec">${isNow ? 'Esta semana' : 'Semana del ' + esc(fdate(mon, { day: 'numeric', month: 'short' }))}</h2>`}<div class="g2">
   <button class="card gc" data-a="gotab" data-t="semana"><span class="gh"><b>Carga</b>${ARROW}</span><span class="gs">${lw}</span>${gauge(load, pct + '<small>%</small>', 'ramp')}<span class="gf n">${doneN} de ${planned} series</span></button>
   <button class="card gc" data-a="gotab" data-t="semana"><span class="gh"><b>Entrenos</b>${ARROW}</span><span class="gs">${W.paused && left ? 'Semana en pausa' : left ? 'Faltan ' + left : 'Objetivo cumplido'}</span>${gauge(W.count / W.goal, W.count + '<small>/' + W.goal + '</small>', 'var(--gauge)')}<span class="gf n">${W.streak ? W.streak + (W.streak === 1 ? ' semana' : ' semanas') + ' de racha' : 'Sin racha aún'}</span></button>
   </div>${withMsg && msg ? `<p class="dmsg">${msg}</p>` : ''}
-  <div class="g2"><button class="card sc" data-a="gotab" data-t="progreso"><span class="gh"><b>Nivel</b>${ARROW}</span><b class="big n">${lv.L}</b><span class="bar"><i style="width:${lp}%"></i></span><span class="gf n">${nf(lv.to - X.xp, 0)} XP para el ${lv.L + 1}</span></button>
-  <button class="card sc" data-a="gotab" data-t="semana"><span class="gh"><b>Tiempo</b>${ARROW}</span><b class="big n">${timed ? mins + '<small> min</small>' : '–'}</b><span class="gf">${ago == null ? 'Aún sin entrenos' : ago === 0 ? 'Último: hoy' : ago === 1 ? 'Último: ayer' : 'Último: hace ' + ago + ' días'}</span></button></div>`;
+  <div class="g2">${isNow ? `<button class="card sc" data-a="gotab" data-t="progreso"><span class="gh"><b>Nivel</b>${ARROW}</span><b class="big n">${lv.L}</b><span class="bar"><i style="width:${lp}%"></i></span><span class="gf n">${nf(lv.to - X.xp, 0)} XP para el ${lv.L + 1}</span></button>`
+    : `<div class="card sc"><span class="gh"><b>Volumen</b></span><b class="big n">${nf(weekVol(mon, addDays(mon, 6)) / 1000, 1)}<small> t</small></b><span class="gf n">${W.count} ${W.count === 1 ? 'sesión' : 'sesiones'}</span></div>`}
+  <div class="card sc"><span class="gh"><b>Tiempo</b></span><b class="big n">${timed ? mins + '<small> min</small>' : '–'}</b><span class="gf">${!isNow ? (timed ? 'En ' + timed + (timed === 1 ? ' sesión cronometrada' : ' sesiones cronometradas') : 'Sin cronometrar') : ago == null ? 'Aún sin entrenos' : ago === 0 ? 'Último: hoy' : ago === 1 ? 'Último: ayer' : 'Último: hace ' + ago + ' días'}</span></div></div>`;
 }
 
 /* ================= preparación, estado y hábitos ================= */
@@ -1712,8 +1720,8 @@ const BODY_B = { 'trapecio': ['M50 26 L41 33 L50 50 Z'], 'hombro posterior': ['M
   femoral: ['M37 104 L48 104 Q48 118 45 130 L39 131 Q34 118 37 104 Z'], gemelo: ['M36 136 L45 136 Q46 150 43 164 L39 165 Q34 150 36 136 Z'] };
 const BODY_BASE = ['M41 4 Q50 -1 59 4 Q61 16 55 24 L55 29 L45 29 L45 24 Q39 16 41 4 Z', 'M23 63 L29 63 Q27 76 23 90 L18 89 Q19 76 23 63 Z', 'M17 91 L23 91 L22 99 L16 98 Z', 'M40 86 L60 86 L58 92 L42 92 Z', 'M37 168 L43 168 L44 176 L35 176 Z'];
 const mirror = d => d.replace(/([MLQZ])([^MLQZ]*)/g, (all, c, nums) => c + nums.replace(/(-?[\d.]+) (-?[\d.]+)/g, (m, x, y) => (100 - x).toFixed(1).replace(/\.0$/, '') + ' ' + y));
-function muscleMap() {
-  const mode = S.mmode || 'vol', t = today(), I = idx(), lookup = {};
+function muscleMap(end) {
+  const mode = S.mmode || 'vol', t = end || today(), I = idx(), lookup = {};
   Object.values(R.sessions).forEach(ss => ss.ex.forEach(e => { lookup[e.n] = e; if (e.alt) lookup[e.alt] = e; }));
   const vol = {}, last = {};
   for (const d of [...I.byDate.keys()].filter(d => d >= addDays(t, -30) && d <= t).sort()) for (const x of I.byDate.get(d).filter(isWork)) {
@@ -1730,7 +1738,7 @@ function muscleMap() {
     return `<figure><svg viewBox="12 -2 76 182" aria-hidden="true">${base}${parts}</svg><figcaption>${label}</figcaption></figure>`; };
   const names = Object.keys({ ...BODY_F, ...BODY_B }).filter(m => mode !== 'off' || mine.has(m)), lit = names.filter(m => lvl(m) > 0);
   const desc = mode === 'vol' ? (lit.length ? 'Más intenso cuantas más series en los últimos 7 días.' : 'Sin series en los últimos 7 días.')
-    : mode === 'rec' ? (lit.length ? 'Entrenado en las últimas 48 horas: aún se está recuperando.' : 'Nada en recuperación: todo listo.') : (lit.length ? 'Sin entrenar desde hace más de una semana.' : 'Has trabajado todo en la última semana.');
+    : mode === 'rec' ? (lit.length ? (t === today() ? 'Entrenado en las últimas 48 horas: aún se está recuperando.' : 'Entrenado en los dos últimos días de esa semana.') : 'Nada en recuperación: todo listo.') : (lit.length ? 'Sin entrenar desde hace más de una semana.' : 'Has trabajado todo en la última semana.');
   return `<h2 class="sec">Mapa muscular</h2><section class="card pad mmap"><div class="seg c3" role="group" aria-label="Qué mostrar">${[['vol', 'Volumen'], ['rec', 'Recuperando'], ['off', 'Sin trabajar']].map(([k, l]) => `<button class="btn${mode === k ? ' on' : ''}" data-a="mmode" data-v="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
   <div class="figs" role="img" aria-label="${esc(desc + (lit.length ? ' ' + lit.map(cap).join(', ') + '.' : ''))}">${fig(BODY_F, 'Frente')}${fig(BODY_B, 'Espalda')}</div>
   <p class="sub" style="margin:8px 0 0">${desc}${lit.length && mode !== 'vol' ? ' ' + esc(lit.map(cap).join(', ')) + '.' : ''}</p></section>`;
