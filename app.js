@@ -96,7 +96,7 @@ function cleanProfile(p) {
       if (!e || !isStr(e.n, 80) || !e.n.trim()) fail('ejercicio');
       return { n: e.n.trim(), sets: opt(e.sets, v => isNum(v, 1, 20), 3), lo: opt(e.lo, v => isNum(v, 0, 3600), 0), hi: opt(e.hi, v => isNum(v, 0, 3600), 0), rest: opt(e.rest, v => isNum(v, 0, 900), 90),
         m: opt(e.m, v => isStr(v, 40), ''), m2: opt(e.m2, v => isStr(v, 40), null), inc: opt(e.inc, v => isNum(v, 0, 50), 2.5), alt: opt(e.alt, v => isStr(v, 80), null),
-        note: opt(e.note, v => isStr(v, 300), ''), unit: e.unit === 's' ? 's' : 'reps', ss: e.ss === true };
+        note: opt(e.note, v => isStr(v, 300), ''), unit: e.unit === 's' ? 's' : 'reps', ss: e.ss === true, wu: e.wu === true, warmN: e.nowarm === true ? 0 : opt(e.warmN, v => Number.isInteger(v) && v >= 0 && v <= 3, null) };
     }) };
   }
   if (!Object.keys(sessions).length) fail('rutina vacía');
@@ -453,7 +453,8 @@ function exCard(P, x, k, isCur) {
   const target = isS ? `<b class="n">${ex.hi} s</b><span>${n} series</span>` : bw ? `<b class="n">${p.reps[0] ? p.reps.join(', ') : range}</b><span>peso corporal, ${range}</span>`
     : p.kg == null ? `<b class="n">–</b><span>${range}. Primera vez: anota el peso en la primera serie.</span>` : `<b class="n">${nf(p.kg, 2)} kg</b><span>${range}</span>${p.up ? '<span class="up">sube peso</span>' : p.down ? '<span class="dn">baja peso</span>' : ''}`;
   const last = '';
-  const firstK = P.items.findIndex(y => !y.skip), WU = !isS && p.kg > 20 && ((k === firstK && ex.rest >= 120) || ex.rest >= 180) ? [[.5, 8], [.7, 5], [.85, 3]].map(([f, r]) => ({ kg: roundTo(p.kg * f, ex.inc || 2.5), reps: r })) : [], wDone = warmsOn(S.date, name);
+  const firstK = P.items.findIndex(y => !y.skip && !y.ex.wu), hasWu = P.items.some(y => !y.skip && y.ex.wu), wn = isS || ex.wu || !(p.kg > 20) ? 0 : ex.warmN != null ? ex.warmN : !hasWu && ((k === firstK && ex.rest >= 120) || ex.rest >= 180) ? 3 : 0;
+  const WU = ({ 0: [], 1: [[.6, 8]], 2: [[.5, 8], [.75, 4]], 3: [[.5, 8], [.7, 5], [.85, 3]] }[wn]).map(([f, r]) => ({ kg: roundTo(p.kg * f, ex.inc || 2.5), reps: r })), wDone = warmsOn(S.date, name);
   const warmRows = WU.map((w, k) => { const d = wDone.find(s => s.order === 101 + k);
     return `<div class="sr warm${d ? ' done' : ''}" role="row"><span class="num">C</span><span class="prev">Calentamiento</span><span class="val">${nf(d ? d.kg : w.kg, 2)}</span><span class="val">${d ? d.reps : w.reps}</span>
     <button class="chk" data-a="${d ? 'edit' : 'logwarm'}" data-id="${d ? esc(d.id) : ''}" data-i="${x.i}" data-k="${k}" data-kg="${w.kg}" data-r="${w.reps}" aria-label="${d ? 'Calentamiento hecho. Editar' : 'Marcar calentamiento ' + (k + 1)}"></button></div>`; }).join('');
@@ -485,7 +486,7 @@ function exCard(P, x, k, isCur) {
   ${mates.length ? `<p class="note">Superserie con ${esc(mates.map(m => m.name).join(' y '))}: alterna una serie de cada.</p>` : ''}
   ${myNote ? `<p class="exnote">${esc(myNote)}</p>` : lastNote ? `<p class="note">La última vez: ${esc(lastNote)}</p>` : ''}`;
   const long = isCur && count >= 4, pos = Math.min(count, done.length + 1);
-  return `<section class="card ex${isCur ? ' cur' : ''}${long ? ' long' : ''}"><div class="top"><h2>${esc(name)}</h2>${long ? `<span class="pos n" aria-label="Serie ${pos} de ${count}">${pos}/${count}</span>` : ''}${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
+  return `<section class="card ex${isCur ? ' cur' : ''}${long ? ' long' : ''}"><div class="top"><h2>${esc(name)}${ex.wu ? '<span class="wutag">Calentamiento</span>' : ''}</h2>${long ? `<span class="pos n" aria-label="Serie ${pos} de ${count}">${pos}/${count}</span>` : ''}${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
   <div class="target">${target}</div>${p.down ? `<p class="note">Dos sesiones por debajo de ${ex.lo} repeticiones con ${nf(p.kg + ex.inc, 2)} kg. Baja ${nf(ex.inc, 2)} kg, completa el rango y vuelve a subir desde ahí.</p>` : ''}${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${p.chosen && !done.length ? '<p class="note">Lo decidiste al terminar la última vez.</p>' : ''}${dots}${nextPick(x)}</section>`;
 }
 
@@ -725,7 +726,7 @@ function drawChart() {
 }
 
 /* ================= editor de rutina ================= */
-const MUSC = ['pecho', 'espalda', 'hombro anterior', 'hombro lateral', 'hombro posterior', 'bíceps', 'tríceps', 'cuádriceps', 'femoral', 'glúteo', 'gemelo', 'abdomen'];
+const MUSC = ['pecho', 'espalda', 'hombro anterior', 'hombro lateral', 'hombro posterior', 'bíceps', 'tríceps', 'cuádriceps', 'femoral', 'glúteo', 'aductor', 'gemelo', 'abdomen'];
 const DAYS = [[1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo']];
 function confirmDel(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Borrar esta sesión'; } }, 3000); return false; }
 async function saveProfile(msg) { R = cleanProfile(R); await put('meta', { id: 'profile', data: R }); syncPush(true); if (msg) toast(msg); render(); }
@@ -759,6 +760,9 @@ function exSheet() {
   <label class="fld"><span>Alternativa, si la máquina está ocupada</span><input class="pw" name="alt" maxlength="80" value="${esc(e.alt || '')}" list="exnames"></label>
   <label class="fld"><span>Nota</span><input class="pw" name="note" maxlength="300" value="${esc(e.note || '')}"></label>
   ${last ? '' : `<p class="lbl">Superserie con el siguiente ejercicio</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="btn${e.ss ? ' on' : ''}" data-a="exss" data-v="1">Sí</button><button type="button" class="btn${e.ss ? '' : ' on'}" data-a="exss" data-v="0">No</button></div>`}
+  <p class="lbl">Este ejercicio es el calentamiento de la sesión</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="btn${e.wu ? ' on' : ''}" data-a="exwu" data-v="1">Sí</button><button type="button" class="btn${e.wu ? '' : ' on'}" data-a="exwu" data-v="0">No</button></div>
+  ${e.wu ? '<p class="sub" style="margin:-4px 2px 12px;font-size:.8rem">Va el primero, y los demás ejercicios no llevan series de calentamiento salvo que se lo pongas.</p>' : `<p class="lbl">Series de calentamiento antes</p><div class="seg c5">${[['auto', 'Auto'], [0, '0'], [1, '1'], [2, '2'], [3, '3']].map(([v, l]) => `<button type="button" class="btn${(e.warmN ?? 'auto') === v ? ' on' : ''}" data-a="exwarm" data-v="${v}" aria-label="${v === 'auto' ? 'Automático' : v + ' series de calentamiento'}">${l}</button>`).join('')}</div>
+  <p class="sub" style="margin:-4px 2px 12px;font-size:.8rem">${e.warmN == null ? 'Automático: 3 series ligeras si es el primer ejercicio pesado y la sesión no tiene ejercicio de calentamiento.' : e.warmN === 0 ? 'Sin series de calentamiento.' : e.warmN === 1 ? 'Una serie al 60 % del peso, de 8 repeticiones.' : e.warmN === 2 ? 'Al 50 % y al 75 % del peso.' : 'Al 50, 70 y 85 % del peso.'}</p>`}
   ${isNew ? '' : `<div class="seg c3" style="margin-top:6px"><button type="button" class="btn" data-a="exmove" data-d="-1"${ed.i === 0 ? ' disabled' : ''}>Subir</button><button type="button" class="btn" data-a="exmove" data-d="1"${last ? ' disabled' : ''}>Bajar</button><button type="button" class="btn hurt" data-a="exdel">Quitar</button></div>`}
   <div style="display:flex;gap:8px;margin-top:8px"><button class="btn main" style="flex:1" type="submit">${isNew ? 'Añadir' : 'Guardar'}</button><button class="btn" type="button" data-a="sclose">Cancelar</button></div></form>`);
 }
@@ -1168,6 +1172,8 @@ document.addEventListener('click', async e => {
     case 'exst': { readExForm(); const e2 = S.edit.ex, k = b.dataset.k, d = +b.dataset.d, lim = { sets: [1, 20], lo: [0, 100], hi: [0, 3600], rest: [0, 900], inc: [0, 50] }[k];
       e2[k] = Math.min(lim[1], Math.max(lim[0], Math.round((e2[k] + d) * 100) / 100)); if (k === 'lo' && e2.hi < e2.lo) e2.hi = e2.lo; if (k === 'hi' && e2.unit !== 's' && e2.lo > e2.hi) e2.lo = e2.hi; exSheet(); break; }
     case 'exunit': readExForm(); S.edit.ex.unit = b.dataset.v; if (b.dataset.v === 's') { S.edit.ex.lo = S.edit.ex.hi = 60; S.edit.ex.inc = 0; } exSheet(); break;
+    case 'exwarm': readExForm(); S.edit.ex.warmN = b.dataset.v === 'auto' ? null : +b.dataset.v; exSheet(); break;
+    case 'exwu': readExForm(); S.edit.ex.wu = b.dataset.v === '1'; if (S.edit.ex.wu) S.edit.ex.rest = Math.min(S.edit.ex.rest || 60, 60); exSheet(); break;
     case 'exss': readExForm(); S.edit.ex.ss = b.dataset.v === '1'; exSheet(); break;
     case 'exmove': { const L = R.sessions[S.edit.code].ex, i = S.edit.i, j = i + +b.dataset.d; if (j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; dismissSheet(); await saveProfile(); break; }
     case 'exdel': { if (R.sessions[S.edit.code].ex.length < 2) { toast('Una sesión necesita al menos un ejercicio.'); break; } const code = S.edit.code, i = S.edit.i, [gone] = R.sessions[code].ex.splice(i, 1); dismissSheet(); await saveProfile();
@@ -1283,7 +1289,7 @@ document.addEventListener('submit', async e => {
     S.zed = null; dismissSheet(); await saveProfile('Molestias guardadas. La sesión se ha recalculado.'); return; }
   if (e.target.id === 'exform') { e.preventDefault(); readExForm(); const ex = S.edit.ex; if (!ex.n) return; const L = R.sessions[S.edit.code].ex;
     const c = S.edit.mk; if (c && c.name === ex.n && !(R.mk || {})[ex.n]) R.mk = { ...(R.mk || {}), [ex.n]: { slug: c.slug, name: c.name, desc: '', prim: c.prim, sec: [], equip: c.equip, pattern: [], diff: '', mech: c.comp ? 'Compuesto' : 'Aislamiento', met: null, uni: false } };
-    if (S.edit.i == null) L.push(ex); else L[S.edit.i] = ex; dismissSheet();
+    if (S.edit.i == null) { if (ex.wu) L.unshift(ex); else L.push(ex); } else L[S.edit.i] = ex; dismissSheet();
     try { await saveProfile(S.edit.i == null ? 'Ejercicio añadido.' : 'Guardado.'); } catch (err) { toast(err.message || 'No se pudo guardar.'); } return; }
   if (e.target.id === 'swapform') { e.preventDefault(); const n = $('#swapname').value.trim().slice(0, 60); if (!n) return; const i = e.target.dataset.i, s = ensureSession(S.date, codeFor(S.date)); s.swap = { ...(s.swap || {}), [i]: n }; await put('sessions', s); S.open = +i; closeSheet(); return; }
   if (e.target.id === 'habform') { e.preventDefault(); R.habits = [...new FormData(e.target).getAll('h')].map(x => String(x).trim().slice(0, 30)).filter(Boolean).slice(0, 6); dismissSheet(); await saveProfile('Hábitos guardados.'); return; }
@@ -1789,7 +1795,7 @@ function modsSheet() {
 }
 
 /* ================= catálogo de MoveKit para la rutina ================= */
-const CATM = [['Pecho', 'pecho'], ['Espalda', 'espalda'], ['Hombros', 'hombro lateral'], ['Bíceps', 'bíceps'], ['Tríceps', 'tríceps'], ['Cuádriceps', 'cuádriceps'], ['Isquiotibiales', 'femoral'], ['Glúteos', 'glúteo'], ['Pantorrillas', 'gemelo'], ['Core', 'abdomen']];
+const CATM = [['Pecho', 'pecho'], ['Espalda', 'espalda'], ['Hombros', 'hombro lateral'], ['Bíceps', 'bíceps'], ['Tríceps', 'tríceps'], ['Cuádriceps', 'cuádriceps'], ['Isquiotibiales', 'femoral'], ['Glúteos', 'glúteo'], ['Pantorrillas', 'gemelo'], ['Aductores', 'aductor'], ['Core', 'abdomen']];
 function fromCatalog(c) {
   const m = (CATM.find(([k]) => c.prim.includes(k)) || [, 'pecho'])[1], q = c.equip;
   const inc = q.some(x => ['Barra', 'Máquina', 'Polea', 'Landmine', 'Disco'].includes(x)) ? 2.5 : q.includes('Mancuerna') || q.includes('Kettlebell') ? 2 : 1;

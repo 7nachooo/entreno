@@ -26,6 +26,7 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 - **Récord con celebración:** partículas al batir un récord (nada si el sistema pide reducir el movimiento). El resumen compara además tu semana con la anterior a estas alturas.
 - **Cronómetro grande con pausa:** horas, minutos y segundos, gasto estimado al momento y botón para pausar; la pausa no cuenta en la duración.
 - **Resumen por semana, mes y año** en Progreso: series efectivas con su comparación a estas alturas del periodo anterior, gráfica con el pico marcado, claves y reparto por grupo muscular.
+- **Calentamiento a tu manera:** marca un ejercicio como calentamiento de la sesión (va el primero y quita las series automáticas) o elige 0, 1, 2 o 3 series de calentamiento por ejercicio.
 - **Qué mostrar:** oculta en Ajustes las partes que no uses (preparación, hábitos, nivel, mapa muscular…) sin borrar datos.
 - **Catálogo para la rutina:** busca entre los ejercicios de gimnasio de MoveKit por nombre o músculo y se rellenan músculo, series, repeticiones, descanso y subida.
 - **Ritmo del peso:** kilos por semana en las últimas 4 semanas (u 8 si hay pocos pesos) y cuándo llegas a tu objetivo a ese ritmo.
