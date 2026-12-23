@@ -1410,10 +1410,10 @@ async function cloudPut(force) {
 async function cloudDel() { const C = CLOUD(); if (!C) return; await api({ op: 'vdel', vault: C.vault, wt: C.wt }); await del('meta', 'cloud'); }
 function cloudCard() {
   const C = CLOUD();
-  if (!C) return `<section class="card"><button class="row" data-a="cloudon"><div class="g"><b>Copia automática en la nube</b><small>Cifrada en este iPhone con tu contraseña. Si lo pierdes, recuperas todo en otro.</small></div></button></section>`;
+  if (!C) return `<section class="card"><button class="row" data-a="cloudon"><div class="g"><b>Copia automática en la nube</b><small>Cifrada en este iPhone con tu contraseña. Si lo pierdes, recuperas todo en otro.</small></div></button><button class="list-btn" data-a="cloudget">Recuperar una copia de la nube</button></section>`;
   const when = C.at ? (dayDiff(C.at.slice(0, 10), today()) === 0 ? 'hoy a las ' + new Date(C.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : esc(fdate(ymd(new Date(C.at)), { day: 'numeric', month: 'short' }))) : 'pendiente';
   return `<section class="card"><div class="row"><div class="g"><b>Copia automática en la nube</b><small>Última copia: ${when}${C.err && (!C.at || C.err > C.at) ? '. La última vez no se pudo, se reintenta sola.' : '. Se hace al terminar la sesión y al salir de la app.'}</small></div><span class="v ok">Activa</span></div>
-  <button class="list-btn" data-a="cloudnow">Copiar ahora</button><button class="list-btn" data-a="cloudcode">Ver código de recuperación</button><button class="list-btn" style="color:var(--hurt)" data-a="cloudoff">Desactivar y borrar la copia de la nube</button></section>`;
+  <button class="list-btn" data-a="cloudnow">Copiar ahora</button><button class="list-btn" data-a="cloudcode">Ver código de recuperación</button><button class="list-btn" data-a="cloudget">Recuperar otra copia de la nube</button><button class="list-btn" style="color:var(--hurt)" data-a="cloudoff">Desactivar y borrar la copia de la nube</button></section>`;
 }
 function cloudSheet(msg) {
   const st = S.sheet, err = msg ? `<p class="hurt" style="margin:8px 0 0;font-size:.88rem">${esc(msg)}</p>` : '';
@@ -1422,7 +1422,7 @@ function cloudSheet(msg) {
     <p class="code n">${esc(C.code)}</p><div style="display:flex;gap:8px;margin-top:14px"><button class="btn main" style="flex:1" data-a="cloudcopy">Copiar código</button><button class="btn" data-a="sclose">Listo</button></div>`); }
   const on = st.mode === 'on';
   openSheet(`<p class="big" style="margin-bottom:4px">${on ? 'Copia automática en la nube' : 'Recuperar de la nube'}</p>
-  <p class="sub" style="margin-bottom:12px">${on ? 'Tus datos se cifran en este iPhone con tu contraseña antes de subir. El servidor solo guarda texto cifrado: ni él ni nadie puede leerlo. Si pierdes la contraseña y el código, la copia no se puede abrir.' : 'Escribe tu código de recuperación y la contraseña de tu copia.'}</p>
+  <p class="sub" style="margin-bottom:12px">${on ? 'Tus datos se cifran en este iPhone con tu contraseña antes de subir. El servidor solo guarda texto cifrado: ni él ni nadie puede leerlo. Si pierdes la contraseña y el código, la copia no se puede abrir.' : 'Escribe tu código de recuperación y la contraseña de tu copia. Lo que recuperes se suma a lo que ya tienes en este iPhone.'}</p>
   <form id="cloudform" autocomplete="on"><label class="fld"><span>Código de recuperación</span><input class="pw n" id="ccode" name="username" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="24" required ${on ? `readonly value="${esc(st.code)}"` : `placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" value="${esc(st.code || '')}"`}></label>
   <input class="pw" id="cpw1" type="password" autocomplete="${on ? 'new-password' : 'current-password'}" maxlength="256" required placeholder="Contraseña" aria-label="Contraseña">
   ${on ? '<input class="pw" id="cpw2" type="password" autocomplete="new-password" maxlength="256" required placeholder="Repite la contraseña" aria-label="Repite la contraseña">' : ''}${err}
