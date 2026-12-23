@@ -831,7 +831,7 @@ function vCuerpo() {
   ${avisosCard()}
   <section class="card"><p class="lbl">Pantalla encendida mientras entrenas</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))">${(() => { let on = true; try { on = localStorage.getItem('awake') !== '0'; } catch {} return [['1', 'Sí'], ['0', 'No']].map(([v, l]) => `<button class="btn${(on ? '1' : '0') === v ? ' on' : ''}" data-a="awake" data-v="${v}">${l}</button>`).join(''); })()}</div></section>
   <section class="card"><p class="lbl">Apariencia</p><div class="seg c3">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Sistema']].map(([k, l]) => `<button class="btn${theme === k ? ' on' : ''}" data-a="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></section>
-  <h2 class="sec">Tus datos</h2>${cloudCard()}<section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia, o entrenos de Strong o Hevy (CSV)<input type="file" id="imp" hidden></label></section>
+  <h2 class="sec">Tus datos</h2>${dupCard()}${cloudCard()}<section class="card"><button class="list-btn" data-a="expenc">Exportar copia cifrada</button><button class="list-btn" data-a="expjson">Exportar copia sin cifrar</button><button class="list-btn" data-a="expcsv">Exportar para Hevy</button><label class="list-btn">Importar copia, o entrenos de Strong o Hevy (CSV)<input type="file" id="imp" hidden></label></section>
     <p class="sub foot"><span class="n">${mem.sets.size}</span> series guardadas solo en este dispositivo. ${lastBackup() ? 'Última copia: ' + (dayDiff(lastBackup(), today()) === 0 ? 'hoy' : 'hace ' + dayDiff(lastBackup(), today()) + ' días') + '. ' : 'Aún no has hecho ninguna copia. '}Tus entrenos no salen de aquí salvo en las copias que exportes tú y, si la activas, en la copia en la nube, cifrada en este iPhone antes de enviarla. Si activas los avisos, el servidor solo guarda la dirección de avisos de este iPhone y a qué hora avisar. La copia cifrada usa AES-256 con una contraseña que no se guarda en ningún sitio. Exporta cada pocas semanas, porque iOS puede borrar los datos de una web que no abres.</p>
   <section class="card" style="margin-top:24px"><button class="list-btn" style="color:var(--hurt);text-align:center" data-a="wipe">Borrar mis datos</button></section>
   ${R.mk && Object.keys(R.mk).length ? `<p class="credit" style="margin:4px 16px 8px">${MK_CREDIT}</p>` : ''}`;
@@ -1216,6 +1216,7 @@ document.addEventListener('click', async e => {
     case 'phview': S.sheet = { kind: 'photo' }; photoSheet(b.dataset.id); break;
     case 'phdel': if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrarla'; break; } { const u = PURL.get(b.dataset.id); if (u) { URL.revokeObjectURL(u); PURL.delete(b.dataset.id); } await del('photos', b.dataset.id); dismissSheet(); render(); } break;
     case 'phcmp': S.sheet = { kind: 'cmp' }; cmpSheet(); break;
+    case 'dedupe': { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para quitarlas'; break; } const d = dupSets(); for (const id of d) await del('sets', id); toast(`Quitadas ${d.length} series repetidas. Queda una de cada.`); render(); break; }
     case 'mmode': S.mmode = b.dataset.v; render(); break;
     case 'grp': S.grp = S.grp || new Set(); b.dataset.v === '1' ? S.grp.add(+b.dataset.i) : S.grp.delete(+b.dataset.i); render(); break;
     case 'gadj': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i); if (!x) break;
@@ -1860,6 +1861,16 @@ function cmpSheet() {
   <input type="range" id="cmpr" min="0" max="100" value="50" aria-label="Deslizar entre antes y después" style="width:100%;margin-top:12px">
   <p class="sub" style="text-align:center;margin:4px 0 0">${dayDiff(A.date, B.date)} días entre las dos</p><button class="btn wide" data-a="sclose" style="margin-top:10px">Cerrar</button>`);
 }
+
+// Series repetidas (mismo día, ejercicio, orden, peso y repeticiones), por ejemplo al importar un CSV y luego la copia.
+// Solo se cuentan; se quitan cuando tú lo confirmas.
+function dupSets() {
+  const seen = new Set(), drop = [];
+  for (const x of all('sets').sort((a, b) => (a.id.startsWith('csv-') ? 1 : 0) - (b.id.startsWith('csv-') ? 1 : 0))) {
+    const k = [x.date, x.ex, x.order, +x.kg || 0, +x.reps || 0, x.t || ''].join('|'); if (seen.has(k)) drop.push(x.id); else seen.add(k); }
+  return drop;
+}
+function dupCard() { const d = dupSets(); return d.length ? `<section class="card alert"><div class="g"><b>${d.length} series repetidas</b><small>Están dos veces el mismo día, con el mismo peso y repeticiones, seguramente por importar dos archivos.</small></div><div class="acts"><button class="btn main sm" data-a="dedupe">Quitar las repetidas</button></div></section>` : ''; }
 
 /* ================= arranque ================= */
 (async () => {
