@@ -9,6 +9,7 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 
 ## Para que apetezca abrirla
 
+- **Hoy con escena:** un número protagonista (minutos previstos, cronómetro o días hasta el próximo entreno) sobre una barra en 3D cuya luz cambia con la hora: amanecer, día, tarde y noche. Las imágenes van dentro de la app y funcionan sin conexión.
 - **Semana y racha:** tu objetivo de entrenos por semana con los siete días a la vista y las semanas seguidas que lo cumples.
 - **Repite lo de la última vez:** toca la columna Anterior y la serie se apunta con esos mismos kilos y repeticiones.
 - **Resumen al terminar:** duración, volumen, series, récords del día y comparación con la última sesión del mismo tipo.

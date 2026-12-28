@@ -1,8 +1,9 @@
 // Guarda la app completa para que abra sin cobertura en el gimnasio.
-const CACHE = 'entreno-v35';
+const CACHE = 'entreno-v36';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest', './routine.example.json', './movekit-alt.json',
-  './apple-touch-icon.png', './icon-192.png', './icon-512.png'
+  './apple-touch-icon.png', './icon-192.png', './icon-512.png',
+  './escena-amanecer.jpg', './escena-dia.jpg', './escena-tarde.jpg', './escena-noche.jpg', './escena-claro.jpg', './escena-claro-tarde.jpg'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

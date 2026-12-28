@@ -28,6 +28,7 @@ try:
         pg.fill("#anyday", lunes); pg.dispatch_event("#anyday", "change"); pg.wait_for_timeout(600)
         if pg.query_selector("[data-a=nopain]"): J("[data-a=nopain]"); pg.wait_for_timeout(200)
         if pg.query_selector("[data-a=sstart]"): J("[data-a=sstart]"); pg.wait_for_timeout(400)
+        ok(pg.is_visible("#scene") and pg.is_visible(".hoyh .num1"), "Hoy muestra la escena y el número principal")
         go = pg.query_selector("#dock .go")
         if go and go.inner_text() == "Anotar":
             J("#dock .go"); pg.wait_for_timeout(400); J("[data-a=ssave]"); pg.wait_for_timeout(500)
@@ -58,6 +59,7 @@ try:
         J("[data-a=sclose]"); pg.wait_for_timeout(500)
         # récords por repeticiones en la ficha
         J("#tabs [data-tab=progreso]"); pg.wait_for_timeout(300)
+        ok(not pg.is_visible("#scene"), "la escena solo sale en Hoy")
         if pg.query_selector("[data-a=openex]"):
             J("[data-a=openex] >> nth=0"); pg.wait_for_timeout(400)
             ok("Récords por repeticiones" in pg.inner_text("#view"), "récords por repeticiones")
