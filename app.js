@@ -229,7 +229,7 @@ function proposal(ex, name, date, n) {
 }
 function nextAuto(x) { const r = proposal0(x.ex, x.name, addDays(S.date, 1), x.n); return r.up ? 'up' : r.down ? 'down' : 'keep'; }
 function nextPick(x, withName) {
-  const { ex, name, done } = x; if (!ex.inc || ex.unit === 's' || !done.length || freeSlot(x) >= 0) return '';
+  const { ex, name, done } = x; if (deloadDay(S.date) || !ex.inc || ex.unit === 's' || !done.length || freeSlot(x) >= 0) return '';
   const top = Math.max(...done.map(d => +d.kg || 0)); if (!top) return '';
   const auto = nextAuto(x), cur = ((session(S.date) || {}).next || {})[name] || auto, inc = ex.inc;
   const opt = (v, t, kg) => `<button class="btn${cur === v ? ' on' : ''}" data-a="nextp" data-n="${esc(name)}" data-v="${v}" aria-pressed="${cur === v}">${t} ${nf(kg, 2)}<small>${v === auto ? 'sugerido' : '&nbsp;'}</small></button>`;
@@ -237,7 +237,7 @@ function nextPick(x, withName) {
   <div class="seg c3">${opt('down', 'Bajar a', Math.max(0, top - inc))}${opt('keep', 'Mantener', top)}${opt('up', 'Subir a', top + inc)}</div></div>`;
 }
 function proposal0(ex, name, date, n) {
-  const h = history(name, date), last = h[h.length - 1];
+  const hAll = history(name, date), hN = hAll.filter(x => !deloadDay(x.date)), h = hN.length ? hN : hAll, last = h[h.length - 1];
   if (!last) return { kg: ex.inc === 0 ? 0 : null, reps: Array(n).fill(ex.lo || ex.hi || 10), last: null, up: false };
   const top = Math.max(...last.sets.map(s => +s.kg || 0)), atTop = last.sets.filter(s => (+s.kg || 0) === top);
   if (ex.hi && ex.unit !== 's' && atTop.every(s => s.reps >= ex.hi) && ex.inc) {
@@ -411,7 +411,7 @@ function vRest(date) {
 }
 function weekVol(from, to) { let v = 0; for (let d = from; d <= to; d = addDays(d, 1)) for (const x of idx().byDate.get(d) || []) if (isWork(x)) v += (+x.kg || 0) * (+x.reps || 0); return v; }
 function nextRow(x) {
-  const { ex, name, done } = x; if (!ex.inc || ex.unit === 's' || !done.length || freeSlot(x) >= 0) return null;
+  const { ex, name, done } = x; if (deloadDay(S.date) || !ex.inc || ex.unit === 's' || !done.length || freeSlot(x) >= 0) return null;
   const top = Math.max(...done.map(d => +d.kg || 0)); if (!top) return null;
   const auto = nextAuto(x), cur = ((session(S.date) || {}).next || {})[name] || auto, inc = ex.inc, kg = { down: Math.max(0, top - inc), keep: top, up: top + inc };
   const b = (v, sym, l) => `<button class="btn${cur === v ? ' on' : ''}" data-a="nextp" data-n="${esc(name)}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${l} ${nf(kg[v], 2)} kilos${v === auto ? ', sugerido' : ''}">${sym}</button>`;
@@ -622,14 +622,14 @@ function vSemana() {
     return `<button class="row${d === t ? ' today' : ''}" data-a="goday" data-d="${d}"><div class="g"><b>${esc(cap(fdate(d, { weekday: 'long', day: 'numeric' })))}</b><small>${c ? esc(R.sessions[c].name) : (R.mobilityDays || []).includes(dt(d).getDay()) ? 'Movilidad' : 'Descanso'}</small></div>${st}</button>`;
   }).join('');
   // series por músculo: hechas (1 principal, 0,5 secundario) frente a planificadas
-  const musc = {}, add = (m, v, k) => { if (!m) return; musc[m] = musc[m] || { plan: 0, done: 0 }; musc[m][k] += v; };
+  const dl = deloadDay(ref), musc = {}, add = (m, v, k) => { if (!m) return; musc[m] = musc[m] || { plan: 0, done: 0 }; musc[m][k] += v; };
   const lookup = {}; Object.values(R.sessions).forEach(s => s.ex.forEach(e => { lookup[e.n] = e; if (e.alt) lookup[e.alt] = e; }));
-  Object.values(R.sessions).forEach(s => s.ex.forEach(e => { const n = setsFor(e, w); add(e.m, n, 'plan'); add(e.m2, n / 2, 'plan'); }));
+  Object.values(R.sessions).forEach(s => s.ex.forEach(e => { const n = dl ? Math.ceil(setsFor(e, w) / 2) : setsFor(e, w); add(e.m, n, 'plan'); add(e.m2, n / 2, 'plan'); }));
   all('sets').filter(x => x.date >= mon && x.date <= addDays(mon, 6) && (x.rir == null || x.rir <= 3)).forEach(x => { const e = lookup[x.ex]; if (e) { add(e.m, 1, 'done'); add(e.m2, .5, 'done'); } });
   const bars = Object.entries(musc).sort((a, b) => b[1].plan - a[1].plan).map(([m, v]) => { const pc = Math.min(100, v.done / v.plan * 100); return `<div><span class="m">${esc(cap(m))}</span><i><em class="${pc >= 100 ? 'full' : ''}" style="width:${pc}%"></em></i><span>${nf(v.done)} / ${nf(v.plan)}</span></div>`; }).join('');
   const lo = Object.entries(musc).filter(([m, v]) => v.plan > 0 && v.plan < 10 && !['hombro anterior', 'abdomen', 'gemelo'].includes(m)).map(([m]) => m), hi = Object.entries(musc).filter(([, v]) => v.plan > 22).map(([m]) => m);
   const listY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
-  const vadv = [lo.length ? `Menos de 10 series a la semana en ${esc(listY(lo))}. Para que crezca, apunta a 10–20: añade 2 o 3 series en tu rutina.` : '', hi.length ? `Más de 22 series en ${esc(listY(hi))}. Si te cuesta recuperar o se estanca, quita alguna.` : ''].filter(Boolean).map(t => `<p class="note" style="margin:10px 0 0">${t}</p>`).join('');
+  const vadv = dl ? '' : [lo.length ? `Menos de 10 series a la semana en ${esc(listY(lo))}. Para que crezca, apunta a 10–20: añade 2 o 3 series en tu rutina.` : '', hi.length ? `Más de 22 series en ${esc(listY(hi))}. Si te cuesta recuperar o se estanca, quita alguna.` : ''].filter(Boolean).map(t => `<p class="note" style="margin:10px 0 0">${t}</p>`).join('');
   const past = off ? doneDays.slice().reverse() : [...new Set(all('sets').map(x => x.date))].filter(d => d < mon).sort().reverse().slice(0, 12);
   const hist = past.map(d => { const M = summary(d), c = codeFor(d);
     return `<button class="row" data-a="goday" data-d="${d}"><div class="g"><b>${esc(c && R.sessions[c] ? R.sessions[c].name : 'Entreno')}</b><small class="n">${esc(cap(fdate(d)))}, ${M.sets} series${M.recs.length ? `, <span class="recc">${M.recs.length} ${M.recs.length === 1 ? 'récord' : 'récords'}</span>` : ''}</small></div><span class="v n">${nf(M.vol, 0)}<small> kg</small></span></button>`; }).join('');
@@ -638,7 +638,7 @@ function vSemana() {
     <div><b>${off === 0 ? 'Esta semana' : off === 1 ? 'Semana pasada' : 'Hace ' + off + ' semanas'}</b><small class="n">Del ${span}</small></div>
     <button class="wbtn" data-a="wk" data-d="-1" aria-label="Semana siguiente"${off ? '' : ' disabled'}><svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
   return `<div class="hd"><div><h1>Semana</h1><p class="sub">${R.cycle === false ? 'Tu rutina, día a día.' : esc(cap(WEEK[w])) + '.'}</p></div>${off ? '<button class="link" data-a="wk" data-d="0">Hoy</button>' : ''}</div>
-  ${nav}${dayTiles(ref, off ? null : t)}${dash(ref, false, true)}${off ? '' : (shown('trends') ? loadTrend() + readyTrend() + habitImpact() : '') + coachCard()}
+  ${nav}${dayTiles(ref, off ? null : t)}${dash(ref, false, true)}${off ? '' : (shown('trends') ? loadTrend() + readyTrend() + habitImpact() : '') + coachCard() + deloadPick()}
   ${R.cycle === false ? '' : `<section class="card"><p class="lbl">Ciclo de 4 semanas</p><div class="cyc">${cyc}</div></section>`}
   <section class="card">${rows}</section>
   ${muscleMap(off ? addDays(mon, 6) : t)}
@@ -1229,8 +1229,8 @@ document.addEventListener('click', async e => {
     case 'greset': { const s = ensureSession(S.date, codeFor(S.date)); s.adj = { ...(s.adj || {}) }; delete s.adj[b.dataset.i]; await put('sessions', s); render(); break; }
     case 'sstart': { const s = ensureSession(S.date, codeFor(S.date)); s.start = new Date().toISOString(); s.end = null; await put('sessions', s); render(); const c = $('.ex.cur') || $('.card.live'); if (c) c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
     case 'gotab': { const t = $(`#tabs [data-tab=${b.dataset.t}]`); if (t) t.click(); break; }
-    case 'deload': await put('meta', { id: 'deload', data: { from: monday(today()) } }); toast('Semana de descarga: la mitad de las series y un 10 % menos de peso.'); render(); break;
-    case 'deloadno': case 'deloadoff': await put('meta', { id: 'deload', data: { snooze: today() } }); render(); break;
+    case 'deload': { const nx = b.dataset.v === 'next', from = nx ? addDays(monday(today()), 7) : today(); await put('meta', { id: 'deload', data: { from, past: deloadClose() } }); toast(nx ? 'Descarga programada para la semana que viene.' : 'Semana de descarga: la mitad de las series y un 10 % menos de peso.'); render(); break; }
+    case 'deloadno': case 'deloadoff': await put('meta', { id: 'deload', data: { snooze: today(), past: deloadClose() } }); render(); break;
     case 'cloudon': S.sheet = { kind: 'cloud', mode: 'on', code: newCode() }; cloudSheet(); break;
     case 'cloudget': S.sheet = { kind: 'cloud', mode: 'get' }; cloudSheet(); break;
     case 'cloudcode': S.sheet = { kind: 'cloud', mode: 'code' }; cloudSheet(); break;
@@ -1319,12 +1319,31 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) cloud
 /* ================= entrenador: descarga cuando varios ejercicios se estancan ================= */
 const fmtMins = m => m >= 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) : m + ' min';
 const deloadState = () => (mem.meta.get('deload') || {}).data || {};
-const deloadOn = date => { const d = deloadState(); return !!(d.from && date >= d.from && date <= addDays(d.from, 6)); };
+const deloadEnd = d => addDays(monday(d.from), 6);   // siempre acaba en domingo
+const deloadOn = date => { const d = deloadState(); return !!(d.from && date >= d.from && date <= deloadEnd(d)); };
+const deloadPast = () => { const d = deloadState(); return (Array.isArray(d.past) ? d.past : []).filter(r => Array.isArray(r) && r.length === 2); };
+// días entrenados en descarga, también los de descargas anteriores: no cuentan para proponer pesos ni para detectar estancamiento
+const deloadDay = date => deloadOn(date) || deloadPast().some(([a, z]) => date >= a && date <= z);
+const setsDay = (ex, date) => { const n = setsFor(ex, cycleWeek(date)); return deloadDay(date) ? Math.ceil(n / 2) : n; };
+function deloadClose() {   // guarda en el historial lo ya hecho de la descarga actual
+  const d = deloadState(), t = today(), past = deloadPast(); if (!d.from || d.from > t) return past;
+  const end = deloadEnd(d) < t ? deloadEnd(d) : (idx().byDate.get(t) || []).some(isWork) ? t : addDays(t, -1);
+  return end >= d.from ? [...past, [d.from, end]].slice(-30) : past;
+}
+// Para ponerla a mano desde Semana, sin esperar a que haya ejercicios estancados
+function deloadPick() {
+  if (R.cycle !== false) return '';
+  const D = deloadState(), t = today(), f = d => esc(fdate(d, { day: 'numeric', month: 'short' }));
+  if (deloadOn(t)) return shown('coach') ? '' : deloadCard();
+  if (D.from && D.from > t) return `<section class="card pad"><p class="big">Descarga programada</p><p class="sub" style="margin:4px 0 0">Del ${f(D.from)} al ${f(deloadEnd(D))}: la mitad de las series y un 10 % menos de peso.</p><button class="list-btn" style="padding-bottom:0" data-a="deloadoff">Quitar la descarga</button></section>`;
+  return `<section class="card pad"><p class="big">Semana de descarga</p><p class="sub" style="margin:4px 0 12px">La mitad de las series y un 10 % menos de peso. Al terminar vuelves a tus cargas.</p><div class="seg c3" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="btn" data-a="deload">Esta semana</button><button class="btn" data-a="deload" data-v="next">La que viene</button></div></section>`;
+}
+const deloadCard = () => `<section class="card pad"><p class="big">Semana de descarga</p><p class="sub" style="margin:4px 0 0">La mitad de las series y un 10 % menos de peso hasta el domingo. La semana que viene vuelves a tus cargas.</p><button class="list-btn" style="padding-bottom:0" data-a="deloadoff">Quitar la descarga</button></section>`;
 function stalled() {
   const I = idx(), key = 'stall|' + today(); if (I.hist.has(key)) return I.hist.get(key);
   const out = [], seen = new Set();
   Object.values(R.sessions).forEach(s => s.ex.forEach(e => { if (seen.has(e.n) || e.unit === 's' || !e.inc) return; seen.add(e.n);
-    const h = history(e.n, today()).filter(x => bestE1(x.sets)); if (h.length < 5 || dayDiff(h[h.length - 1].date, today()) > 21) return;
+    const h = history(e.n, today()).filter(x => bestE1(x.sets) && !deloadDay(x.date)); if (h.length < 5 || dayDiff(h[h.length - 1].date, today()) > 21) return;
     const before = Math.max(...h.slice(0, -3).map(x => bestE1(x.sets))), now = Math.max(...h.slice(-3).map(x => bestE1(x.sets)));
     if (now <= before + .01) out.push(e.n); }));
   I.hist.set(key, out); return out;
@@ -1333,7 +1352,7 @@ function coachCard() {
   if (!shown('coach')) return '';
   if (R.cycle !== false) return '';   // el ciclo de 4 semanas ya lleva su semana de descarga
   const D = deloadState(), t = today();
-  if (deloadOn(t)) return `<section class="card pad"><p class="big">Semana de descarga</p><p class="sub" style="margin:4px 0 0">La mitad de las series y un 10 % menos de peso hasta el domingo. La semana que viene vuelves a tus cargas.</p><button class="list-btn" style="padding-bottom:0" data-a="deloadoff">Quitar la descarga</button></section>`;
+  if (deloadOn(t)) return deloadCard();
   if ((D.from && dayDiff(D.from, t) < 35) || (D.snooze && dayDiff(D.snooze, t) < 14)) return '';
   const st = stalled(); if (st.length < 3) return '';
   const names = st.length > 4 ? st.slice(0, 3).join(', ') + ' y ' + (st.length - 3) + ' más' : st.slice(0, -1).join(', ') + ' y ' + st[st.length - 1];
@@ -1492,7 +1511,7 @@ function gauge(frac, center, color) {
 function dash(date, withMsg, noTitle) {
   const W = weekInfo(date), mon = W.days[0], t = today();
   let planned = 0, doneN = 0, mins = 0, timed = 0, lastD = null;
-  for (const d of W.days) { const c = codeFor(d); if (c && R.sessions[c]) planned += R.sessions[c].ex.reduce((a, e) => a + setsFor(e, cycleWeek(d)), 0);
+  for (const d of W.days) { const c = codeFor(d); if (c && R.sessions[c]) planned += R.sessions[c].ex.reduce((a, e) => a + setsDay(e, d), 0);
     const ws = (idx().byDate.get(d) || []).filter(isWork); doneN += ws.length; if (ws.length) { const M = summary(d); if (M && M.mins) { mins += M.mins; timed++; } } }
   for (const d of [...idx().byDate.keys()].sort().reverse()) if (d <= t) { lastD = d; break; }
   const load = planned ? doneN / planned : 0, pct = Math.round(load * 100), lw = load >= 1 ? 'Completa' : load >= .67 ? 'Alta' : load >= .34 ? 'Media' : load > 0 ? 'Suave' : 'Sin empezar';
@@ -1653,7 +1672,7 @@ function statsCard() {
 function weekMini(date) {
   if (!shown('week')) return '';
   const W = weekInfo(date); let planned = 0, doneN = 0;
-  for (const d of W.days) { const c = codeFor(d); if (c && R.sessions[c]) planned += R.sessions[c].ex.reduce((a, e) => a + setsFor(e, cycleWeek(d)), 0); doneN += ((idx().byDate.get(d) || []).filter(isWork)).length; }
+  for (const d of W.days) { const c = codeFor(d); if (c && R.sessions[c]) planned += R.sessions[c].ex.reduce((a, e) => a + setsDay(e, d), 0); doneN += ((idx().byDate.get(d) || []).filter(isWork)).length; }
   const load = planned ? doneN / planned : 0, X = xpStats(), lv = levelOf(X.xp), left = Math.max(0, W.goal - W.count);
   const msg = W.paused && left ? 'Semana en pausa: tu racha no se rompe.' : !left ? 'Semana cumplida.' : W.streak ? `${left === 1 ? 'Un entreno más' : left + ' entrenos más'} y la racha sube a ${W.streak + 1}.` : `Te faltan ${left} para cumplir la semana.`;
   const cell = (g, l) => `<div>${g}<span>${l}</span></div>`;

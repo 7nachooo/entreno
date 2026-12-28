@@ -61,6 +61,31 @@ try:
         if pg.query_selector("[data-a=openex]"):
             J("[data-a=openex] >> nth=0"); pg.wait_for_timeout(400)
             ok("Récords por repeticiones" in pg.inner_text("#view"), "récords por repeticiones")
+        # semana de descarga a mano: mitad de series, 10 % menos y sin arrastrar esos pesos después
+        # (app.js no expone nada: la prueba se inyecta dentro de su bloque en una página aparte)
+        T = """async () => {
+          R.cycle = false; const t = today(), nx = addDays(monday(t), 7), aft = addDays(nx, 7), code = Object.keys(R.sessions)[0], ex = R.sessions[code].ex.find(e => e.inc && e.unit !== 's');
+          for (const wd of Object.keys(R.byWeekday)) R.byWeekday[wd] = code;
+          const nm = 'Prueba descarga'; ex.n = nm; ex.sets = 4; ex.inc = 2.5; ex.lo = 8; ex.hi = 12; mem.meta.delete('deload');
+          const add = async (d, kg, reps) => { for (let o = 1; o <= 2; o++) await put('sets', { id: d + nm + o, date: d, ex: nm, order: o, kg, reps, rir: 2 }); };
+          await add(addDays(t, -7), 100, 9); const day = d => { ensureSession(d, code); const x = plan(d).items.find(i => i.name === nm); return [x.n, x.p.kg]; };
+          const out = { antes: day(nx) }; S.tab = 'semana'; S.wkOff = 0; render();
+          document.querySelector('[data-a=deload][data-v=next]').click(); await new Promise(r => setTimeout(r, 300));
+          out.txt = document.querySelector('#view').innerText.includes('Descarga programada'); out.hoy = deloadOn(t); out.desc = day(nx);
+          await add(nx, 90, 12); out.misma = day(addDays(nx, 5)); out.despues = day(aft);
+          document.querySelector('[data-a=deloadoff]').click(); await new Promise(r => setTimeout(r, 300)); out.quitada = day(addDays(nx, 5))[0];
+          mem.sets.delete(nx + nm + 1); mem.sets.delete(nx + nm + 2); await add(addDays(t, -7), 100, 9);
+          document.querySelector('[data-a=deload]:not([data-v])').click(); await new Promise(r => setTimeout(r, 300)); out.esta = [deloadOn(t), deloadOn(nx), day(t)];
+          document.querySelector('[data-a=deloadoff]').click(); await new Promise(r => setTimeout(r, 300)); out.off = deloadOn(t); return out; }"""
+        src = open(os.path.join(ROOT, "app.js"), encoding="utf-8").read().rstrip(); assert src.endswith("}")
+        cx = b.new_context(service_workers="block"); pd = cx.new_page(); pd.on("pageerror", lambda e: errs.append(str(e)))
+        pd.route("**/app.js", lambda q: q.fulfill(content_type="text/javascript; charset=utf-8", body=src[:-1] + "window.__t = " + T + ";\n}"))
+        pd.goto(f"http://localhost:{PORT}/index.html"); pd.wait_for_timeout(500); pd.eval_on_selector("[data-a=template]", "e=>e.click()"); pd.wait_for_timeout(800)
+        r = pd.evaluate("window.__t()"); cx.close()
+        print(r)
+        ok(r["antes"] == [4, 100] and r["desc"] == [2, 90] and r["txt"] and not r["hoy"], "descarga programada para la semana que viene")
+        ok(r["misma"] == [2, 90] and r["despues"] == [4, 100], "la descarga no arrastra sus pesos")
+        ok(r["quitada"] == 4 and r["esta"] == [True, False, [2, 90]] and not r["off"], "descarga esta semana y quitarla")
         ok(not errs, "sin errores de JavaScript " + str(errs[:2]))
         pg.close()
 
