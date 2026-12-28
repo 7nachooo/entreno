@@ -9,6 +9,8 @@ Registro de gimnasio para iPhone que se instala desde Safari y funciona sin cone
 
 ## Para que apetezca abrirla
 
+- **Movimiento con sentido:** 3, 2, 1 al empezar (se puede quitar en Qué mostrar), la serie hecha se enciende, las cifras ruedan, las tarjetas se deslizan a su sitio y el resumen final se cuenta solo. Terminar la sesión se hace manteniendo pulsado o con dos toques. Con «Reducir movimiento» no se anima nada.
+- **Miniatura del músculo** en cada ejercicio de la lista.
 - **Hoy con escena:** un número protagonista (minutos previstos, cronómetro o días hasta el próximo entreno) sobre una barra en 3D cuya luz cambia con la hora: amanecer, día, tarde y noche. Las imágenes van dentro de la app y funcionan sin conexión.
 - **Semana y racha:** tu objetivo de entrenos por semana con los siete días a la vista y las semanas seguidas que lo cumples.
 - **Repite lo de la última vez:** toca la columna Anterior y la serie se apunta con esos mismos kilos y repeticiones.

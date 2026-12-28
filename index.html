@@ -25,7 +25,7 @@
 html{font-size:17px;touch-action:manipulation}
 @supports (font:-apple-system-body){html{font:-apple-system-body}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg)}html,body{margin:0;color:var(--ink);height:100%}
+html{background:var(--bg)}html,body{margin:0;color:var(--ink);min-height:100%}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;font-size:var(--t2);line-height:1.3;font-weight:400;-webkit-font-smoothing:antialiased;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
 textarea,input{-webkit-user-select:text;user-select:text}
 button,input,textarea{font:inherit;color:inherit}
@@ -434,6 +434,15 @@ ol.how li::marker{color:var(--sec);font-variant-numeric:tabular-nums}
 @media (prefers-reduced-transparency:reduce){#tabs,#dock,#bar{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (prefers-contrast:more){:root{--sec:rgba(235,235,245,.85);--ter:rgba(235,235,245,.7);--sep:rgba(255,255,255,.5)}[data-theme=light]{--sec:rgba(60,60,67,.9);--ter:rgba(60,60,67,.78);--sep:rgba(0,0,0,.45)}#tabs,#dock,#bar{background:var(--solid);box-shadow:inset 0 0 0 1px var(--sep)}.card{box-shadow:inset 0 0 0 1px var(--sep)}}
 
+/* Miniatura del músculo */
+.mth{flex:none;width:44px;height:44px;border-radius:12px;overflow:hidden;background:var(--fill)}.mth svg{display:block;width:100%;height:100%;fill:var(--thumb);fill-opacity:.42}.mth .on{fill:var(--gauge);fill-opacity:1}.mth .m2{fill-opacity:.55}.ex.compact.fin .on{fill:var(--done)}
+[data-theme=light] .mth svg{fill:#8E8E93}
+/* ===== Movimiento ===== */
+.dg{display:inline-block;position:relative}.dg i{display:inline-block;font-style:normal}.dg i+i{position:absolute;left:0;top:0}
+.btn[data-a=finish]{position:relative;overflow:hidden;touch-action:pan-y;-webkit-touch-callout:none}.btn[data-a=finish] span{position:relative}
+.hf{position:absolute;inset:0;background:var(--done);transform:scaleX(0);transform-origin:left}
+.cd{position:fixed;inset:0;z-index:70;overflow:hidden}.cd>div{position:absolute;inset:0;display:grid;place-items:center}.cd b{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;font-size:11rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.cd3{background:var(--bg);color:var(--ink)}.cd2{background:var(--klein);color:#FFF}.cd1{background:rgb(var(--amb));color:#000}
 /* ===== Hoy: escena a sangre, un número protagonista y cristal encima =====
    La luz sigue la hora: data-amb lo pone applyTheme(). Escenas propias, renderizadas en 3D. */
 [data-amb=amanecer]{--amb:255,150,130}[data-amb=dia]{--amb:150,180,215}[data-amb=tarde]{--amb:255,160,60}[data-amb=noche]{--amb:75,115,255}
@@ -458,7 +467,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:70vh;z-index:-1;poi
 .trk{position:relative;height:3px;border-radius:2px;background:var(--track);margin:16px 0}.trk i{position:absolute;inset:0 auto 0 0;border-radius:2px;background:rgb(var(--amb));transition:width .45s cubic-bezier(.2,.9,.3,1)}
 .trk em{position:absolute;top:50%;color:rgb(var(--amb));transform:translate(-50%,-50%);transition:left .45s cubic-bezier(.2,.9,.3,1);display:block;line-height:0}.trk em svg{width:28px;height:17px}
 [data-theme=light] .trk i{background:var(--ink)}[data-theme=light] .trk em{color:var(--ink)}
-.h3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-top:12px;border-top:.5px solid var(--sep)}.h3>div+div{border-left:.5px solid var(--sep);padding-left:12px}.h3 span{display:block;font-size:var(--t1);color:var(--sec)}.h3 b{display:block;font-size:var(--t2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.h3 b small{font-size:var(--t1);font-weight:500;color:var(--sec)}
+.h3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-top:12px;border-top:.5px solid var(--sep)}.h3>div+div{border-left:.5px solid var(--sep);padding-left:12px}.h3>div>span{display:block;font-size:var(--t1);color:var(--sec)}.h3 b{display:block;font-size:var(--t2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.h3 b small{font-size:var(--t1);font-weight:500;color:var(--sec)}
 .hoyh .hn{margin:12px 0 0;font-size:var(--t1);color:var(--sec)}
 .hoyh .cta{margin:16px 0 0}
 @media (prefers-reduced-transparency:reduce){.glass,.pill{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}}

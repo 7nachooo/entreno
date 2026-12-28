@@ -19,7 +19,7 @@ const toast = (t, act, fn, ms) => { const el = $('#toast'); el.textContent = t; 
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.textContent = ''; S.toastFn = null; }, ms || (act ? 6000 : 3000)); };
 const WEEK = ['S1 base', 'S2 acumulación', 'S3 máximo', 'Descarga'];
 const STORES = ['sessions', 'sets', 'pain', 'body', 'meta', 'photos'];
-const MODS = [['ready', 'Preparación del día', 'Sueño, energía y molestias antes de entrenar'], ['habits', 'Hábitos', 'La lista para marcar cada día'], ['health', 'Pasos y calorías', 'Lo que traes de Salud con el atajo'],
+const MODS = [['count', 'Cuenta atrás al empezar', 'Un 3, 2, 1 antes de la primera serie'], ['ready', 'Preparación del día', 'Sueño, energía y molestias antes de entrenar'], ['habits', 'Hábitos', 'La lista para marcar cada día'], ['health', 'Pasos y calorías', 'Lo que traes de Salud con el atajo'],
   ['week', 'Resumen de la semana en Hoy', 'Carga, entrenos y racha'], ['coach', 'Avisos del entrenador', 'Descarga y bajar peso cuando te estancas'], ['level', 'Nivel y XP', 'Puntos por entrenar y subir de nivel'],
   ['map', 'Mapa muscular', 'En Semana'], ['trends', 'Tendencias', 'Carga de 8 semanas, preparación y hábitos en Semana'], ['comp', 'Composición corporal', 'Grasa y masa muscular en Cuerpo'],
   ['measures', 'Medidas', 'Cintura, pecho, brazo y muslo'], ['photos', 'Fotos de progreso', 'En Cuerpo, solo en este dispositivo']];
@@ -387,7 +387,7 @@ function vHoy() {
   const tail = `<h2 class="sec">Al terminar</h2>
   <section class="card"><p class="lbl">Cinta inclinada, en minutos</p><div class="seg c6">${[0, 10, 15, 20, 25, 30].map(m => `<button class="btn${s && s.cintaSet && c === m ? ' on' : ''}" data-a="cinta" data-v="${m}" aria-pressed="${!!(s && s.cintaSet && c === m)}">${m}</button>`).join('')}</div></section>
   <section class="card"><p class="lbl">Notas</p><textarea id="nota" data-f="nota" aria-label="Notas de la sesión" placeholder="Qué has cambiado, cómo te has sentido">${esc(s ? s.nota : '')}</textarea></section>`;
-  const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px">Terminar sesión</button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
+  const finBtn = done && !fin ? '<button class="btn main wide" data-a="finish" style="margin-top:4px"><i class="hf" aria-hidden="true"></i><span>Terminar sesión</span></button>' : fin && s && s.fin ? '<button class="list-btn add" data-a="unfinish">Seguir con la sesión</button>' : '';
   const pre = isToday && !started;
   const estMin = Math.round(live.reduce((a, x) => a + x.n * ((x.ex.rest || 90) + 40), 0) / 60 / 5) * 5 + 5;
   const stat = (l, v) => `<div><span>${l}</span><b class="n">${v}</b></div>`, frac = planned ? Math.min(1, done / planned) : 0;
@@ -415,7 +415,7 @@ function vRest(date) {
   const when = k === 1 ? 'Mañana' : fdate(nd || date, { weekday: 'long' }).replace(/^./, c => c.toUpperCase());
   const rows = NP ? NP.items.filter(x => !x.skip).map(x => { const ex = x.ex, isS = ex.unit === 's';
     const range = ex.hi ? (ex.lo === ex.hi ? ex.hi : ex.lo + '–' + ex.hi) + (isS ? ' s' : '') : 'al fallo';
-    return `<div class="row"><div class="g"><b>${esc(x.name)}</b><small class="n">${x.n} series de ${range}</small></div>${x.p.kg ? `<span class="v n">${nf(x.p.kg, 2)}<small> kg</small></span>` : ''}</div>`; }).join('') : '';
+    return `<div class="row">${muscleThumb(ex)}<div class="g"><b>${esc(x.name)}</b><small class="n">${x.n} series de ${range}</small></div>${x.p.kg ? `<span class="v n">${nf(x.p.kg, 2)}<small> kg</small></span>` : ''}</div>`; }).join('') : '';
   const s = session(date), MB = R.mobility || [], doneB = (s && s.mob) || [], mins = MB.reduce((a, b) => a + b.mins, 0);
   const mobCard = MB.length ? `<h2 class="sec">Movilidad${mins ? ', unos ' + mins + ' min' : ''}</h2><section class="card">${MB.map((b, k) => { const ok = doneB.includes(k);
     return `<button class="row mob${ok ? ' ok' : ''}" data-a="mob" data-k="${k}" aria-pressed="${ok}"><div class="g"><b>${esc(b.name)}</b><small>${esc(b.detail || b.items.slice(0, 3).join(', '))}</small></div><span class="v n">${b.mins}<small> min</small></span><span class="tick" aria-hidden="true"></span></button>`; }).join('')}</section>
@@ -457,12 +457,12 @@ function compactCard(x) {
   const range = x.ex.hi ? (x.ex.lo === x.ex.hi ? x.ex.hi : x.ex.lo + '–' + x.ex.hi) + (isS ? ' s' : '') : 'al fallo';
   const line = fin ? x.done.map(d => fmtSet(d, isS)).join(', ')
     : (x.p.kg ? nf(x.p.kg, 2) + ' kg, ' : '') + x.n + ' series de ' + range + (x.done.length ? ` (${x.done.length} hechas)` : '');
-  return `<button class="card ex compact${fin ? ' fin' : ''}" data-a="open" data-i="${x.i}">
-    <span class="g"><b>${esc(x.name)}</b><small class="n">${esc(line)}<span class="vh">. ${fin ? 'Terminado' : 'Pendiente'}</span></small></span></button>`;
+  return `<button class="card ex compact${fin ? ' fin' : ''}" data-k="${x.i}" data-a="open" data-i="${x.i}">
+    ${muscleThumb(x.ex)}<span class="g"><b>${esc(x.name)}</b><small class="n">${esc(line)}<span class="vh">. ${fin ? 'Terminado' : 'Pendiente'}</span></small></span></button>`;
 }
 function exCard(P, x, k, isCur) {
   const { ex, name, n, p, done } = x;
-  if (x.skip) return `<section class="card ex"><div class="top"><h2>${esc(name)}</h2></div><p class="note hurt">${esc(x.skip)}</p></section>`;
+  if (x.skip) return `<section class="card ex" data-k="${x.i}"><div class="top"><h2>${esc(name)}</h2></div><p class="note hurt">${esc(x.skip)}</p></section>`;
   const isS = ex.unit === 's', bw = ex.inc === 0 && !(p.kg > 0);
   const range = ex.hi ? (ex.lo === ex.hi ? ex.hi : ex.lo + '–' + ex.hi) + (isS ? ' s' : ' reps') : 'al fallo';
   const target = isS ? `<b class="n">${ex.hi} s</b><span>${n} series</span>` : bw ? `<b class="n">${p.reps[0] ? p.reps.join(', ') : range}</b><span>peso corporal, ${range}</span>`
@@ -501,7 +501,7 @@ function exCard(P, x, k, isCur) {
   ${mates.length ? `<p class="note">Superserie con ${esc(mates.map(m => m.name).join(' y '))}: alterna una serie de cada.</p>` : ''}
   ${myNote ? `<p class="exnote">${esc(myNote)}</p>` : lastNote ? `<p class="note">La última vez: ${esc(lastNote)}</p>` : ''}`;
   const long = isCur && count >= 4, pos = Math.min(count, done.length + 1);
-  return `<section class="card ex${isCur ? ' cur' : ''}${long ? ' long' : ''}"><div class="top"><h2>${esc(name)}${ex.wu ? '<span class="wutag">Calentamiento</span>' : ''}</h2>${long ? `<span class="pos n" aria-label="Serie ${pos} de ${count}">${pos}/${count}</span>` : ''}${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
+  return `<section class="card ex${isCur ? ' cur' : ''}${long ? ' long' : ''}" data-k="${x.i}"><div class="top"><h2>${esc(name)}${ex.wu ? '<span class="wutag">Calentamiento</span>' : ''}</h2>${long ? `<span class="pos n" aria-label="Serie ${pos} de ${count}">${pos}/${count}</span>` : ''}${ex.alt ? `<button class="alt" data-a="alt" data-i="${x.i}">${name === ex.n ? 'Alternativa' : 'Original'}</button>` : ''}</div>
   <div class="target">${target}</div>${p.down ? `<p class="note">Dos sesiones por debajo de ${ex.lo} repeticiones con ${nf(p.kg + ex.inc, 2)} kg. Baja ${nf(ex.inc, 2)} kg, completa el rango y vuelve a subir desde ahí.</p>` : ''}${last}${warm}${howB}${x.note ? `<p class="note${x.hurt ? ' hurt' : ''}">${esc(x.note)}</p>` : ''}${p.chosen && !done.length ? '<p class="note">Lo decidiste al terminar la última vez.</p>' : ''}${dots}${nextPick(x)}</section>`;
 }
 
@@ -1062,6 +1062,79 @@ function slideView(f, v = 0) { if (viewAnim) viewAnim.stop(); viewAnim = spring(
 })();
 document.addEventListener('touchstart', () => {}, { passive: true }); // activa :active en Safari para la respuesta al toque
 
+/* ================= movimiento =================
+   Cada render reescribe la pantalla, así que el movimiento sale de comparar el antes y el después.
+   Es solo adorno: los datos ya están guardados y la pantalla final ya está puesta, por lo que se puede tocar en cualquier momento.
+   Con «Reducir movimiento» no se anima nada. */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPRING = 'cubic-bezier(.2,.9,.3,1.25)', EASE = 'cubic-bezier(.2,.8,.2,1)', TABS = ['hoy', 'semana', 'progreso', 'cuerpo'];
+let shownView = null;
+function motionBefore() {
+  if (calm() || !shownView || document.hidden) return null;
+  const v = $('#view'), box = new Map(), q = s => { const e = v.querySelector(s); return e ? e.getAttribute('style') : ''; };
+  v.querySelectorAll('.ex[data-k]').forEach(e => { const r = e.getBoundingClientRect(); box.set(e.dataset.k, { y: r.top, h: r.height }); });
+  return { ...shownView, box, done: new Set([...v.querySelectorAll('.sr.done .chk[data-id]')].map(e => e.dataset.id)), nums: [...v.querySelectorAll('.hoyh.live .h3 b')].map(e => e.firstChild ? e.firstChild.nodeValue : ''),
+    bar: parseFloat((/width:([\d.]+)/.exec(q('.trk i')) || [])[1]), pin: parseFloat((/left:([\d.]+)/.exec(q('.trk em')) || [])[1]) };
+}
+function motionAfter(b) {
+  const v = $('#view'), fin = !!v.querySelector('.sumc'), key = S.tab + '|' + (S.tab === 'hoy' ? S.date : ''); shownView = { tab: S.tab, key, fin };
+  const still = S.still; S.still = false; if (!b) return;
+  if (b.tab !== S.tab) { const dir = Math.sign(TABS.indexOf(S.tab) - TABS.indexOf(b.tab)); v.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE }); return; }
+  if (S.tab !== 'hoy' || b.key !== key) return;
+  // serie recién hecha: la fila se enciende y la marca entra con muelle
+  v.querySelectorAll('.sr.done .chk[data-id]').forEach(c => { if (b.done.has(c.dataset.id)) return;
+    c.animate([{ transform: 'scale(.55)' }, { transform: 'scale(1.18)', offset: .55 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+    c.closest('.sr').animate([{ boxShadow: 'inset 0 0 0 40px var(--done)' }, { boxShadow: 'inset 0 0 0 40px transparent' }], { duration: 520, easing: 'ease-out' }); });
+  // barra de la sesión y cifras que ruedan
+  const bar = v.querySelector('.trk i'), pin = v.querySelector('.trk em');
+  if (bar && b.bar >= 0 && bar.style.width !== b.bar + '%') { bar.animate([{ width: b.bar + '%' }, { width: bar.style.width }], { duration: 620, easing: EASE }); pin.animate([{ left: b.pin + '%' }, { left: pin.style.left }], { duration: 620, easing: EASE }); }
+  v.querySelectorAll('.hoyh.live .h3 b').forEach((e, i) => { const t = e.firstChild; if (t && t.nodeType === 3 && b.nums[i] && b.nums[i] !== t.nodeValue) roll(t, b.nums[i]); });
+  // tarjetas que cambian de sitio: se deslizan desde donde estaban
+  if (!still) v.querySelectorAll('.ex[data-k]').forEach(e => { const o = b.box.get(e.dataset.k); if (!o) return; const r = e.getBoundingClientRect(), dy = o.y - r.top;
+    if (Math.abs(dy) > 2 && (r.top < innerHeight && r.bottom > 0 || o.y < innerHeight && o.y + o.h > 0)) e.animate([{ transform: `translateY(${Math.max(-innerHeight, Math.min(innerHeight, dy))}px)` }, { transform: 'none' }], { duration: 420, easing: EASE }); });
+  if (fin && !b.fin) finale(v);
+}
+// Rodillo: solo se mueven las cifras que cambian
+function roll(t, old) {
+  const now = t.nodeValue, o = old.padStart(now.length).slice(-now.length), w = document.createElement('span'); w.setAttribute('aria-hidden', 'true');
+  [...now].forEach((c, i) => { if (c === o[i]) { w.append(c); return; }
+    const d = document.createElement('span'); d.className = 'dg'; const n = document.createElement('i'), p = document.createElement('i'); n.textContent = c; p.textContent = o[i]; d.append(n, p); w.append(d);
+    const at = { duration: 420, delay: (now.length - 1 - i) * 35, easing: SPRING, fill: 'both' };
+    n.animate([{ transform: 'translateY(90%)', opacity: 0, filter: 'blur(3px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }], at); p.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: 'translateY(-90%)', opacity: 0, filter: 'blur(3px)' }], at); });
+  t.replaceWith(w); setTimeout(() => { if (w.isConnected) w.replaceWith(now); }, 460 + now.length * 35);
+}
+// Final de sesión: las cifras suben desenfocadas y se asientan; el resto entra escalonado
+function finale(v) {
+  const c = v.querySelector('.sumc'); c.animate([{ opacity: 0, transform: 'translateY(24px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
+  const ck = c.querySelector('.ck'); if (ck) ck.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.18)', offset: .6 }, { transform: 'none' }], { duration: 520, delay: 160, easing: 'ease-out', fill: 'backwards' });
+  c.querySelectorAll('.sumg4 b').forEach((e, i) => { const t = e.firstChild, m = t && t.nodeType === 3 && /^(\+?)([\d.]+)$/.exec(t.nodeValue); if (!m) return;
+    const end = +m[2].replace(/\./g, ''), txt = t.nodeValue; if (!(end > 1)) return; const t0 = performance.now() + 120 + i * 90, D = 900;
+    e.animate([{ filter: 'blur(5px)', opacity: .3 }, { filter: 'blur(0)', opacity: 1 }], { duration: D, delay: 120 + i * 90, easing: 'ease-out', fill: 'backwards' });
+    const step = n => { if (!t.isConnected) return; const k = Math.max(0, Math.min(1, (n - t0) / D)); t.nodeValue = k < 1 ? m[1] + nf(Math.round(end * (1 - Math.pow(1 - k, 3))), 0) : txt; if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+    setTimeout(() => { if (t.isConnected) t.nodeValue = txt; }, D + 400 + i * 90); });
+  [...c.querySelectorAll('.chips .chip,.recs .row,.nph,.sharebtn')].slice(0, 10).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 520 + i * 70, easing: EASE, fill: 'backwards' }));
+}
+// 3, 2, 1: la sesión ya ha empezado debajo; un toque la quita
+function countIn() {
+  if (calm() || !shown('count')) return;
+  const o = document.createElement('div'), T = 620; o.className = 'cd'; o.setAttribute('aria-hidden', 'true');
+  o.innerHTML = [3, 2, 1].map(n => `<div class="cd${n}"><b>${n}</b></div>`).join(''); document.body.append(o);
+  [...o.children].forEach((d, i) => { const delay = i * T, opt = { delay, duration: 380, easing: EASE, fill: 'both' };
+    d.animate([{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(100% at 50% 50%)' }], i ? opt : { ...opt, duration: 1 });
+    d.firstChild.animate([{ transform: 'scale(.4)', opacity: 0, filter: 'blur(8px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)', offset: .4 }, { transform: 'none', opacity: 1, filter: 'blur(0)', offset: .72 }, { transform: 'scale(3.4)', opacity: 0, filter: 'blur(14px)' }], { delay, duration: T + 160, easing: 'ease-out', fill: 'both' }); });
+  let gone = false; const end = () => { if (gone) return; gone = true; o.style.pointerEvents = 'none'; o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }); setTimeout(() => o.remove(), 280); };
+  o.addEventListener('click', end); setTimeout(end, T * 3);
+}
+// Terminar: mantener pulsado. También vale tocar dos veces, o el teclado.
+const HOLD = 700; let hold = null, tapped = 0;
+function endHold(ok) { if (!hold) return; const { b, t, f } = hold; hold = null; clearTimeout(t); if (ok) b.click(); else if (f) { f.playbackRate = -2.5; } }
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-a=finish]'); if (!b || e.button) return; endHold(false);
+  const i = b.querySelector('.hf'), f = i ? i.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: HOLD, easing: 'linear' }) : null;
+  hold = { b, f, x: e.clientX, y: e.clientY, t: setTimeout(() => endHold(true), HOLD) }; });
+document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 14) endHold(false); }, { passive: true });
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => endHold(false));
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-a=finish]')) e.preventDefault(); });
+
 /* ================= render y eventos ================= */
 function render() {
   requestAnimationFrame(updatePill);
@@ -1069,12 +1142,12 @@ function render() {
   if (!R) { $('#view').innerHTML = vStart(); $('#scene').hidden = true; updateBar(); return; }
   applyLight();
   const v = S.tab === 'semana' ? vSemana : S.tab === 'progreso' ? vProgreso : S.tab === 'cuerpo' ? (S.edit ? vRutina : vCuerpo) : vHoy;
-  S.chart = null; $('#view').innerHTML = v();
+  S.chart = null; const snap = motionBefore(); $('#view').innerHTML = v();
   { const hr = $('#view .hoyh'); $('#scene').hidden = !hr; $('#scene').classList.toggle('low', !!hr && !hr.classList.contains('pre')); }
   document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (S.tab === 'progreso' || S.tab === 'cuerpo') drawChart();
   const h1 = $('#view h1'); $('#bar').innerHTML = (S.tab === 'progreso' && S.ex ? '<button class="link" data-a="closeex">Progreso</button>' : '') + `<b>${h1 ? esc(h1.textContent) : ''}</b>`;
-  renderDock(); moveTab(); updateBar(); keepAwake();
+  renderDock(); moveTab(); updateBar(); keepAwake(); motionAfter(snap);
 }
 function refresh() { const a = document.activeElement; if (a && a.id === 'nota') return; render(); }
 function logSet(i, j, ask) {
@@ -1246,7 +1319,7 @@ document.addEventListener('click', async e => {
       if (f === 'reps') cur.reps = Math.min(isS ? 600 : 100, Math.max(1, cur.reps + d * (isS ? 5 : 1)));
       s.adj = { ...(s.adj || {}), [x.i]: cur }; await put('sessions', s); render(); break; }
     case 'greset': { const s = ensureSession(S.date, codeFor(S.date)); s.adj = { ...(s.adj || {}) }; delete s.adj[b.dataset.i]; await put('sessions', s); render(); break; }
-    case 'sstart': { const s = ensureSession(S.date, codeFor(S.date)); s.start = new Date().toISOString(); s.end = null; await put('sessions', s); render(); const c = $('.ex.cur') || $('.hoyh'); if (c) c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
+    case 'sstart': { const s = ensureSession(S.date, codeFor(S.date)); s.start = new Date().toISOString(); s.end = null; await put('sessions', s); S.still = true; render(); if (S.date === today()) countIn(); const c = $('.ex.cur') || $('.hoyh'); if (c) c.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); break; }
     case 'gotab': { const t = $(`#tabs [data-tab=${b.dataset.t}]`); if (t) t.click(); break; }
     case 'deload': { const nx = b.dataset.v === 'next', from = nx ? addDays(monday(today()), 7) : today(); await put('meta', { id: 'deload', data: { from, past: deloadClose() } }); toast(nx ? 'Descarga programada para la semana que viene.' : 'Semana de descarga: la mitad de las series y un 10 % menos de peso.'); render(); break; }
     case 'deloadno': case 'deloadoff': await put('meta', { id: 'deload', data: { snooze: today(), past: deloadClose() } }); render(); break;
@@ -1257,7 +1330,7 @@ document.addEventListener('click', async e => {
     case 'cloudnow': { const r = await cloudPut(true); toast(r === true ? 'Copia guardada en la nube.' : r || 'No se pudo hacer la copia.'); render(); break; }
     case 'cloudoff': if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar la copia de la nube'; break; }
       try { await cloudDel(); toast('Copia en la nube borrada.'); } catch { toast('Sin conexión: no se pudo borrar.'); } render(); break;
-    case 'finish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; if (s.pauseAt) { s.paused = (s.paused || 0) + Math.max(0, Date.now() - Date.parse(s.pauseAt)); s.pauseAt = null; } { const X = xpStats(), g = X.byDay.get(S.date) || 0; if (g && levelOf(X.xp - g).L < levelOf(X.xp).L && S.date === today()) setTimeout(burst, 350); } if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
+    case 'finish': { if (e.detail && Date.now() - tapped > 4000) { tapped = Date.now(); toast('Mantén pulsado para terminar, o toca otra vez.'); break; } tapped = 0; const s = ensureSession(S.date, codeFor(S.date)); s.fin = true; if (s.pauseAt) { s.paused = (s.paused || 0) + Math.max(0, Date.now() - Date.parse(s.pauseAt)); s.pauseAt = null; } { const X = xpStats(), g = X.byDay.get(S.date) || 0; if (g && levelOf(X.xp - g).L < levelOf(X.xp).L && S.date === today()) setTimeout(burst, 350); } if (s.start && !s.end && S.date === today()) s.end = new Date().toISOString(); idx().sum.delete(S.date); await put('sessions', s); cloudPut(); stopRest(); render(); scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); break; }
     case 'unfinish': { const s = ensureSession(S.date, codeFor(S.date)); s.fin = false; s.end = null; idx().sum.delete(S.date); await put('sessions', s); render(); break; }
     case 'mob': { const s = ensureSession(S.date, codeFor(S.date)), k = +b.dataset.k; s.mob = (s.mob || []).includes(k) ? s.mob.filter(v => v !== k) : [...(s.mob || []), k]; await put('sessions', s); render(); break; }
     case 'logprev': { const P = plan(S.date), x = P.items.find(it => it.i === +b.dataset.i), pv = x.p.last && x.p.last.sets[+b.dataset.j]; if (!pv) break;
@@ -1795,6 +1868,13 @@ const BODY_B = { 'trapecio': ['M50 26 L41 33 L50 50 Z'], 'hombro posterior': ['M
   femoral: ['M37 104 L48 104 Q48 118 45 130 L39 131 Q34 118 37 104 Z'], gemelo: ['M36 136 L45 136 Q46 150 43 164 L39 165 Q34 150 36 136 Z'] };
 const BODY_BASE = ['M41 4 Q50 -1 59 4 Q61 16 55 24 L55 29 L45 29 L45 24 Q39 16 41 4 Z', 'M23 63 L29 63 Q27 76 23 90 L18 89 Q19 76 23 63 Z', 'M17 91 L23 91 L22 99 L16 98 Z', 'M40 86 L60 86 L58 92 L42 92 Z', 'M37 168 L43 168 L44 176 L35 176 Z'];
 const mirror = d => d.replace(/([MLQZ])([^MLQZ]*)/g, (all, c, nums) => c + nums.replace(/(-?[\d.]+) (-?[\d.]+)/g, (m, x, y) => (100 - x).toFixed(1).replace(/\.0$/, '') + ' ' + y));
+// Miniatura del músculo que trabaja un ejercicio, para reconocerlo de un vistazo en la lista
+function muscleThumb(ex) {
+  const m = ex && ex.m; if (!m) return ''; const B = BODY_F[m] ? BODY_F : BODY_B[m] ? BODY_B : null; if (!B) return '';
+  const low = ['cuádriceps', 'femoral', 'glúteo', 'gemelo'].includes(m), two = d => `<path d="${d}"/><path d="${mirror(d)}"/>`;
+  const rest = Object.entries(B).filter(([k]) => k !== m).flatMap(([, ds]) => ds).map(two).join('') + BODY_BASE.map(two).join('');
+  return `<span class="mth" aria-hidden="true"><svg viewBox="${low ? '14 82 72 72' : '14 18 72 72'}"><g>${rest}</g><g class="on">${B[m].map(two).join('')}${ex.m2 && B[ex.m2] ? `<g class="m2">${B[ex.m2].map(two).join('')}</g>` : ''}</g></svg></span>`;
+}
 function muscleMap(end) {
   if (!shown('map')) return '';
   const mode = S.mmode || 'vol', t = end || today(), I = idx(), lookup = {};
